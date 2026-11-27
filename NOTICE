@@ -1,0 +1,16 @@
+cuckoo4j
+Copyright 2026 TOLIM Technologies Pte. Ltd.
+
+This product includes software developed by TOLIM Technologies Pte. Ltd.
+(https://tolim.cn).
+
+Third-party components:
+
+- Jackson (https://github.com/FasterXML/jackson) — Apache License 2.0
+- LangChain4j (https://github.com/langchain4j/langchain4j) — Apache License 2.0
+- Spring Boot (https://spring.io/projects/spring-boot) — Apache License 2.0
+- JUnit (https://junit.org) — Eclipse Public License 2.0, test scope only
+- AssertJ (https://assertj.github.io) — Apache License 2.0, test scope only
+
+FFmpeg is an optional external runtime and is not distributed by this project.
+Applications are responsible for the FFmpeg build and its license terms.
