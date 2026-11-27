@@ -1,0 +1,5 @@
+description = 'cuckoo4j core: capability matching, prompt compression, temporal solving, cost ledger and pipeline orchestration'
+
+dependencies {
+    api project(':cuckoo4j-contract')
+}
