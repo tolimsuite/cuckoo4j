@@ -1,0 +1,7 @@
+description = 'cuckoo4j LangChain4j bridge: media tools, AiServices facade and multimodal content mapping'
+
+dependencies {
+    api project(':cuckoo4j-core')
+    api libs.langchain4j
+    api libs.jackson.databind
+}
