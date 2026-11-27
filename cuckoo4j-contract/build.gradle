@@ -1,0 +1,5 @@
+description = 'cuckoo4j contract: dependency-free multimodal domain model, capabilities, plans, provider and media SPIs'
+
+dependencies {
+    // Deliberately JDK-only. This module is the stable vocabulary of the whole project.
+}
