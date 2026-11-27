@@ -1,0 +1,5 @@
+description = 'cuckoo4j media audio: pitch-preserving time stretching, normalization and resampling'
+
+dependencies {
+    api project(':cuckoo4j-foundation')
+}
