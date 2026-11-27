@@ -1,0 +1,5 @@
+description = 'cuckoo4j media video: FFmpeg based retiming, trimming, concatenation and audio muxing'
+
+dependencies {
+    api project(':cuckoo4j-foundation')
+}
