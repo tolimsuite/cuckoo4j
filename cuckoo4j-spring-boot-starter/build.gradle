@@ -1,0 +1,21 @@
+description = 'cuckoo4j Spring Boot starter: developer-owned providers, planners, media processors and LangChain4j tools'
+
+dependencies {
+    api project(':cuckoo4j-contract')
+    api project(':cuckoo4j-core')
+    api project(':cuckoo4j-foundation')
+    api project(':cuckoo4j-media:cuckoo4j-media-video')
+    api project(':cuckoo4j-media:cuckoo4j-media-audio')
+    api project(':cuckoo4j-media:cuckoo4j-media-image')
+    api project(':cuckoo4j-langchain4j')
+
+    api libs.spring.boot
+    api libs.spring.boot.autoconfigure
+    api libs.spring.boot.actuator
+    api libs.spring.boot.actuator.autoconfigure
+
+    annotationProcessor libs.spring.boot.configuration.processor
+
+    testImplementation libs.spring.boot.test
+    testImplementation libs.assertj.core
+}
