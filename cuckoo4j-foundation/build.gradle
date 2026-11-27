@@ -1,0 +1,5 @@
+description = 'cuckoo4j foundation: FFmpeg process execution and media file utilities'
+
+dependencies {
+    api project(':cuckoo4j-contract')
+}
