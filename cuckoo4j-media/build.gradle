@@ -1,0 +1,2 @@
+// Aggregator only. Shared code lives in cuckoo4j-foundation; media processors live in child modules.
+description = 'cuckoo4j media modules'

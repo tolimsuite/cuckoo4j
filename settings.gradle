@@ -1,0 +1,28 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        mavenCentral()
+    }
+}
+
+gradle.ext.cuckoo4jVersion = '0.1.0'
+
+rootProject.name = 'cuckoo4j'
+
+include 'cuckoo4j-contract'
+include 'cuckoo4j-core'
+include 'cuckoo4j-foundation'
+include 'cuckoo4j-media'
+include 'cuckoo4j-media:cuckoo4j-media-video'
+include 'cuckoo4j-media:cuckoo4j-media-audio'
+include 'cuckoo4j-media:cuckoo4j-media-image'
+include 'cuckoo4j-provider'
+include 'cuckoo4j-langchain4j'
+include 'cuckoo4j-spring-boot-starter'
