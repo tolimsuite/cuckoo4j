@@ -19,7 +19,7 @@
   <img alt="Gradle 9.9" src="https://img.shields.io/badge/Gradle-9.9-02303A.svg">
   <img alt="LangChain4j 1.23" src="https://img.shields.io/badge/LangChain4j-1.23-6A5ACD.svg">
   <img alt="Spring Boot 4.2" src="https://img.shields.io/badge/Spring_Boot-4.2-6DB33F.svg">
-  <img alt="Version 0.1.0-SNAPSHOT" src="https://img.shields.io/badge/version-0.1.0--SNAPSHOT-success.svg">
+  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-success.svg">
 </p>
 
 <p align="center">
@@ -114,13 +114,13 @@ cuckoo4j 是一个**面向开发者的库**，不是模型服务。它不训练�
 
 ```groovy
 dependencies {
-    implementation 'cn.tolim:cuckoo4j-contract:0.1.0-SNAPSHOT'
-    implementation 'cn.tolim:cuckoo4j-core:0.1.0-SNAPSHOT'
-    implementation 'cn.tolim:cuckoo4j-foundation:0.1.0-SNAPSHOT'
-    implementation 'cn.tolim:cuckoo4j-provider:0.1.0-SNAPSHOT'
-    implementation 'cn.tolim:cuckoo4j-media-video:0.1.0-SNAPSHOT'
-    implementation 'cn.tolim:cuckoo4j-media-audio:0.1.0-SNAPSHOT'
-    implementation 'cn.tolim:cuckoo4j-media-image:0.1.0-SNAPSHOT'
+    implementation 'cn.tolim:cuckoo4j-contract:0.1.0'
+    implementation 'cn.tolim:cuckoo4j-core:0.1.0'
+    implementation 'cn.tolim:cuckoo4j-foundation:0.1.0'
+    implementation 'cn.tolim:cuckoo4j-provider:0.1.0'
+    implementation 'cn.tolim:cuckoo4j-media-video:0.1.0'
+    implementation 'cn.tolim:cuckoo4j-media-audio:0.1.0'
+    implementation 'cn.tolim:cuckoo4j-media-image:0.1.0'
 }
 ```
 
@@ -128,10 +128,10 @@ dependencies {
 
 ```groovy
 // LangChain4j 工具与 Assistant 工厂
-implementation 'cn.tolim:cuckoo4j-langchain4j:0.1.0-SNAPSHOT'
+implementation 'cn.tolim:cuckoo4j-langchain4j:0.1.0'
 
 // Spring Boot 4 自动配置
-implementation 'cn.tolim:cuckoo4j-spring-boot-starter:0.1.0-SNAPSHOT'
+implementation 'cn.tolim:cuckoo4j-spring-boot-starter:0.1.0'
 ```
 
 ## 快速开始
