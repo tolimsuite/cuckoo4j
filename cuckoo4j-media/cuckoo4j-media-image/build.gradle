@@ -1,0 +1,5 @@
+description = 'cuckoo4j media image: dependency-free resize, crop, pad, auto-orient, ICC and smart-crop post-processing'
+
+dependencies {
+    api project(':cuckoo4j-foundation')
+}
