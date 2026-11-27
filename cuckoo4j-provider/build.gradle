@@ -1,0 +1,6 @@
+description = 'cuckoo4j provider: generic OpenAI-compatible protocol adapter with developer-supplied models and endpoints'
+
+dependencies {
+    api project(':cuckoo4j-contract')
+    api libs.jackson.databind
+}
