@@ -19,6 +19,7 @@
   <img alt="Java 25" src="https://img.shields.io/badge/Java-25-orange.svg">
   <img alt="Gradle 9.9" src="https://img.shields.io/badge/Gradle-9.9-02303A.svg">
   <img alt="LangChain4j 1.23" src="https://img.shields.io/badge/LangChain4j-1.23-6A5ACD.svg">
+  <img alt="AgentScope 2.0.5" src="https://img.shields.io/badge/AgentScope-2.0.5-4B8BBE.svg">
   <img alt="Spring Boot 4.2" src="https://img.shields.io/badge/Spring_Boot-4.2-6DB33F.svg">
   <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-success.svg">
 </p>
@@ -83,12 +84,17 @@ beans together.
                                                 └─────────────────┘
 
   Stable vocabulary and SPIs: cuckoo4j-contract
-  Optional integrations:      cuckoo4j-langchain4j · cuckoo4j-spring-boot-starter
+  Shared agent tool support:  cuckoo4j-ai-tools
+  Optional integrations:      cuckoo4j-langchain4j · cuckoo4j-agentscope ·
+                              cuckoo4j-spring-boot-starter
 ```
 
 `cuckoo4j-core` depends on `cuckoo4j-contract`. Media modules depend on
-`cuckoo4j-foundation`, which depends on `cuckoo4j-contract`. The LangChain4j bridge depends on
-`cuckoo4j-core`; the starter aggregates the runtime modules.
+`cuckoo4j-foundation`, which depends on `cuckoo4j-contract`. The LangChain4j and AgentScope bridges
+depend on `cuckoo4j-core` and `cuckoo4j-ai-tools`, which holds the framework-neutral tool options,
+cost approval policy, JSON views and media operations. The starter bundles `contract`, `core`,
+`foundation`, the three media modules and LangChain4j; `cuckoo4j-provider` remains an explicit
+opt-in because it is a protocol adapter rather than an application runtime.
 
 ## Repository layout
 
@@ -101,7 +107,11 @@ beans together.
 | `cuckoo4j-media-video` | FFmpeg video post-processing, audio muxing, HDR and encoding profiles |
 | `cuckoo4j-media-audio` | FFmpeg audio post-processing, retiming, loudness, true peak and channel layout |
 | `cuckoo4j-media-image` | ImageIO/Java2D resize, crop, pad, EXIF, ICC and smart crop |
+| `cuckoo4j-ai-tools` | Framework-neutral tool options, cost approval, JSON views and media operations shared by agent bridges |
 | `cuckoo4j-langchain4j` | LangChain4j tools, assistant factory, media content mapper and media ChatModel |
+| `cuckoo4j-agentscope` | Native AgentScope tools, toolkit factory and read-only tool metadata |
+| `cuckoo4j-bom` | Published platform that aligns cuckoo4j module and Jackson versions |
+| `cuckoo4j-samples` | Compile-only LangChain4j and AgentScope examples; not published |
 | `cuckoo4j-spring-boot-starter` | Optional Spring Boot auto-configuration, Actuator endpoint and workspace cleanup |
 | `cuckoo4j-media` | Aggregator directory; contains no source of its own |
 | `gradle/libs.versions.toml` | Single source of dependency versions |
@@ -118,13 +128,13 @@ beans together.
 
 ```groovy
 dependencies {
-    implementation 'cn.tolim:cuckoo4j-contract:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-core:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-foundation:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-provider:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-media-video:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-media-audio:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-media-image:0.1.0'
+    implementation platform('cn.tolim:cuckoo4j-bom:0.1.0')
+    implementation 'cn.tolim:cuckoo4j-core'
+    implementation 'cn.tolim:cuckoo4j-foundation'
+    implementation 'cn.tolim:cuckoo4j-provider'
+    implementation 'cn.tolim:cuckoo4j-media-video'
+    implementation 'cn.tolim:cuckoo4j-media-audio'
+    implementation 'cn.tolim:cuckoo4j-media-image'
 }
 ```
 
@@ -132,11 +142,17 @@ Optional integrations:
 
 ```groovy
 // LangChain4j tools and assistant factory
-implementation 'cn.tolim:cuckoo4j-langchain4j:0.1.0'
+implementation 'cn.tolim:cuckoo4j-langchain4j'
+
+// AgentScope native tools
+implementation 'cn.tolim:cuckoo4j-agentscope'
 
 // Spring Boot 4 auto-configuration
-implementation 'cn.tolim:cuckoo4j-spring-boot-starter:0.1.0'
+implementation 'cn.tolim:cuckoo4j-spring-boot-starter'
 ```
+
+The BOM is the recommended way to consume released modules. `cuckoo4j-samples` is a buildable
+example module in this repository and is intentionally not published.
 
 ## Quick start
 
@@ -433,16 +449,117 @@ The toolset includes:
 - Assessment: `assessVideo`, `assessAudio`, `assessImage`, `assessVector`
 - Generation: `generateVideo` / `generateVideoWithOptions`, `generateAudio` /
   `generateAudioWithOptions`, `generateImage` / `generateImageWithOptions`
+- Plan execution: `executePlan`
 - Queries: `capabilities`, `costReport`
 
-Tool responses are JSON summaries with provider/model, generated duration, stretch factor, segment
-count, cost, degradations and artifact paths. Generation tools pass through `CostApprovalPolicy`;
-the default allows only zero-cost plans. `CuckooAssistantFactory` accepts developer-provided
-ChatMemory, ChatMemoryProvider, InputGuardrail, OutputGuardrail and a tool whitelist.
+Tool responses default to a redacted summary with provider/model, generated duration, stretch
+factor, segment count, cost, degradations, artifact file names and a `planId` for audit
+correlation. The summary omits full prompt text, prompt segments and local absolute paths. Pass
+`"detail":"detail"` in options JSON to the `...WithOptions` planning/generation tools when a
+trusted developer workflow needs the complete prompt, segments and local paths. References supplied
+through options JSON are validated by `ReferenceAccessPolicy`; the default accepts only public
+HTTP(S) URLs and rejects local host names plus literal loopback, private, link-local, multicast
+and reserved IP addresses. An optional host allowlist is available through
+`ReferenceAccessPolicy.remoteOnly(Set.of("cdn.example.com", "*.assets.example.com"))`. To allow
+local `file:` references, pass `ReferenceAccessPolicy.allowAll()` or a custom policy as the fourth
+constructor argument after validating the reachable files. `remoteOnly()` does not resolve DNS;
+for stronger SSRF protection combine the allowlist with network egress controls. Vector tools
+accept a text array, so commas inside an individual text never change the embedding input count.
+Generation tools pass through `CostApprovalPolicy`; the default allows only zero-cost plans.
+They also accept an optional `requestKey`: the same key and arguments replay the first result,
+including a provider failure that may already have charged, so an ambiguous timeout cannot bill
+twice inside the same process. Use a new key for an intentional retry. Planning stores the plan in
+an `InMemoryPlanStore` by default (15-minute TTL, 1024 entries); pass a custom `PlanStore` as the
+constructor's fifth argument for shared approval handoff. After an `approval-required` response,
+call `executePlan(planId)` to re-check approval against that exact stored plan. Successful
+execution consumes the plan.
+`CuckooAssistantFactory` accepts developer-provided ChatMemory, ChatMemoryProvider,
+InputGuardrail, OutputGuardrail and a tool whitelist.
 
 `CuckooMediaChatModel` is a deterministic media ChatModel adapter that maps a `String -> MediaIntent`
 function onto the planning/execution pipeline. It is intended for tool chains and tests, not as a
 general-purpose LLM.
+
+## AgentScope
+
+```java
+import cn.tolim.cuckoo4j.agentscope.CuckooAgentScopeToolkit;
+import cn.tolim.cuckoo4j.agentscope.CuckooAgentScopeTools;
+import cn.tolim.cuckoo4j.ai.CostApprovalPolicy;
+import io.agentscope.core.ReActAgent;
+import io.agentscope.core.model.Model;
+import io.agentscope.core.tool.Toolkit;
+
+import java.math.BigDecimal;
+
+CuckooAgentScopeTools tools =
+        new CuckooAgentScopeTools(cuckoo.planner(), cuckoo,
+                CostApprovalPolicy.upTo(new BigDecimal("0.50"), "USD"));
+Toolkit toolkit = CuckooAgentScopeToolkit.create(tools);
+
+Model chatModel = applicationModel(); // developer-supplied AgentScope model
+ReActAgent agent = ReActAgent.builder()
+        .name("media-assistant")
+        .sysPrompt(applicationSystemPrompt) // cuckoo4j supplies no default prompt
+        .model(chatModel)
+        .toolkit(toolkit)
+        .build();
+```
+
+`applicationModel()` and `applicationSystemPrompt` are application-owned placeholders; cuckoo4j
+does not supply a model client or system prompt.
+
+The bridge registers native AgentScope `@Tool` methods with snake_case, prefixed names:
+
+- Planning: `cuckoo4j_plan_video` / `cuckoo4j_plan_video_with_options`,
+  `cuckoo4j_plan_audio` / `cuckoo4j_plan_audio_with_options`,
+  `cuckoo4j_plan_image` / `cuckoo4j_plan_image_with_options`, `cuckoo4j_plan_vector`
+- Assessment: `cuckoo4j_assess_video`, `cuckoo4j_assess_audio`, `cuckoo4j_assess_image`,
+  `cuckoo4j_assess_vector`
+- Generation: `cuckoo4j_generate_video` / `cuckoo4j_generate_video_with_options`,
+  `cuckoo4j_generate_audio` / `cuckoo4j_generate_audio_with_options`,
+  `cuckoo4j_generate_image` / `cuckoo4j_generate_image_with_options`
+- Plan execution: `cuckoo4j_execute_plan`
+- Queries: `cuckoo4j_capabilities`, `cuckoo4j_cost_report`
+
+Read-only tools declare both `readOnly = true` and `concurrencySafe = true`. All six generation
+tools declare `concurrencySafe = false`, so one model response cannot start parallel billable
+requests, and `timeoutManaged = true`, so the configured provider timeout governs instead of
+AgentScope's default tool timeout. Generation can still be slow; do not retry blindly because a
+retry may incur another provider charge.
+
+`CuckooAgentScopeToolkit.create(tools, allowedToolNames)` builds a staging toolkit and registers
+only allowed tools. The allowlist therefore stays fail-closed even when the destination toolkit
+disables tool removal. Unknown, null or blank names fail fast instead of broadening the toolset.
+
+Tool results are compact JSON `ToolResultBlock`s. Approval denials set `ToolResultState.DENIED`;
+invalid arguments and other normalized cuckoo4j failures set `ToolResultState.ERROR`; successful
+calls set `SUCCESS`. The JSON body remains available so the agent loop can recover.
+
+Generation tools consult `CostApprovalPolicy` after planning and before provider execution. The
+two-argument constructor defaults to `freeOnly()`, so a billable plan returns an
+`approval-required` JSON error until the application supplies a ceiling such as `upTo(...)` or a
+custom approval policy. Reserve `allowAll()` for trusted prototypes. Plan, generation and
+approval-required JSON include a `planId`. After approval, call `cuckoo4j_execute_plan(plan_id)` or
+`CuckooMediaOperations.executePlan(planId)` to run exactly that stored plan; the current approval
+policy is re-applied and a successful execution consumes the plan. Plans default to a process-local
+15-minute, 1024-entry `InMemoryPlanStore`; provide a shared `PlanStore` when approval is handled by
+another process.
+
+Generation tools accept an optional `request_key`. A duplicate key with identical tool arguments
+waits for or replays the first result. The at-most-once guarantee covers provider failures that may
+already have incurred a charge, so an intentional retry after a provider failure must use a new key.
+Keys and results are process-local, bounded and expire after 30 minutes. Tool output defaults to a
+summary without prompt text, segments or absolute local paths; `options_json` can request
+`"detail":"detail"` for trusted developer workflows, and `execute_plan` preserves the detail level
+chosen when the plan was created.
+
+References supplied through options JSON use `ReferenceAccessPolicy.remoteOnly()` by default. Use
+the four-argument constructor with `ReferenceAccessPolicy.remoteOnly(allowedHosts)`,
+`ReferenceAccessPolicy.allowAll()` or a custom policy when the agent needs a narrower or broader
+reach. The default rejects non-public literal IP addresses but deliberately does not resolve DNS;
+combine it with network egress controls for high-security deployments. The bridge is pinned to
+`io.agentscope:agentscope-core:2.0.5` in the version catalog.
 
 ## Security and workspace
 
@@ -451,6 +568,16 @@ general-purpose LLM.
 - **DownloadPolicy** applies scheme/host rules to API control endpoints, redirect targets, artifact
   downloads and HTTP(S) references. If `allowedHosts` is set, include both the provider gateway host
   and every download host.
+- **ReferenceAccessPolicy** validates references chosen by an LLM before provider execution.
+  LangChain4j and AgentScope tools default to public HTTP(S) references. Local/custom schemes,
+  credentials in URLs and literal non-public IP addresses are rejected; local access requires an
+  explicit `allowAll()` or custom policy. It intentionally does not resolve DNS.
+- **NetworkEgressPolicy** adds opt-in DNS-aware provider egress checks. Use
+  `.egressPolicy(NetworkEgressPolicy.publicOnly())` on `OpenAiCompatibleConfig` to reject hosts that
+  resolve to loopback, private, link-local, multicast or reserved IPv4/IPv6 addresses and to
+  validate every redirect hop. The default remains `allowAll()` for local OpenAI-compatible
+  gateways. JDK `HttpClient` resolves again when connecting, so this is not a complete DNS-rebinding
+  defense; a controlled proxy or firewall remains the strongest boundary.
 - **TLS/proxy** use a caller-supplied `HttpClient` via `.httpClient(...)`.
 - **Atomic writes and checksums.** `WorkspaceFiles.writeAtomic` and `WorkspaceFiles.sha256` are
   available to custom pipelines; generated artifacts carry a `cuckoo4j.sha256` attribute.
@@ -464,6 +591,14 @@ general-purpose LLM.
 ./gradlew clean build              # compile, tests, package-name check, jars
 ./gradlew test                     # all module tests
 ./gradlew checkPackageNames        # package prefix gate
+./gradlew :cuckoo4j-samples:run    # compile and run the dependency-free samples
+```
+
+Javadoc tasks run with `Xdoclint:all,-missing`, so malformed public Javadoc fails the build. The
+BOM POM can be checked without publishing:
+
+```bash
+./gradlew :cuckoo4j-bom:generatePomFileForMavenJavaPublication
 ```
 
 Real FFmpeg integration tests are enabled when FFmpeg is available:
@@ -488,6 +623,9 @@ must start with `cn.tolim.cuckoo4j.`.
   plan that needs local processing fails explicitly.
 - The 0.1 line does not include a persistent cost ledger, task queue or distributed scheduler;
   `CostLedger` and `GenerationPipeline` are extension points.
+- Plan stores and request-key caches are process-local by default. Use a shared `PlanStore` and an
+  external gateway idempotency layer for multi-instance deployments; the built-in request-key
+  cache is bounded and expires after 30 minutes.
 - Advanced media operations are opt-in. HDR output requires `VideoEncodingProfile.hevc10BitHdr()`;
   soft subtitles are muxed at the final pass but can still be lost if a caller transcodes outside the
   processor; Rubberband depends on FFmpeg build options; `TruePeakLimit` remains
@@ -495,8 +633,15 @@ must start with `cn.tolim.cuckoo4j.`.
   requires a `SmartCropFocus` implementation.
 - `generateAsync()` is non-blocking for callers, while `generate()` remains a synchronous
   convenience method. `negativePrompt` is sent only when `negativePromptField` is configured.
+- `NetworkEgressPolicy.publicOnly()` validates the DNS result immediately before each request but
+  cannot pin that address to the subsequent JDK connection. Treat it as defense in depth, not as a
+  replacement for a restricted egress proxy or firewall.
 - `WorkspaceJanitor` does not schedule itself; schedule `cleanup()` from the application or use the
   Spring properties above.
+- AgentScope support targets `io.agentscope:agentscope-core:2.0.5`. Review the bridge when
+  upgrading because AgentScope tool annotations and `ToolResultBlock` APIs are still evolving.
+  The Spring starter does not auto-configure AgentScope tools; construct them from the
+  application's `PlanningEngine` and `GenerationPipeline`.
 
 ## Contributing
 

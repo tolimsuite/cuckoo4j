@@ -4,7 +4,72 @@ All notable changes to cuckoo4j are documented here.
 
 ## [Unreleased]
 
-No changes yet.
+### Added
+
+- AgentScope bridge (`cuckoo4j-agentscope`) with native `@Tool` methods for planning, assessment,
+  generation, capabilities and cost reporting; a toolkit factory with allowlist filtering; and
+  read-only/concurrency-safe metadata for query tools. Generation tools are serialized and manage
+  their own timeout so provider timeouts apply.
+- Framework-neutral `cuckoo4j-ai-tools` module for tool options, deterministic JSON views, cost
+  approval policy and media operations shared by agent adapters.
+- `ReferenceAccessPolicy` validates LLM-supplied references before provider execution. Tool
+  adapters default to public HTTP(S) references; local/custom schemes and literal loopback,
+  private, link-local, multicast and reserved addresses are rejected. An optional host allowlist
+  is available through `remoteOnly(Set<String>)`.
+- Plan, generation and approval-required JSON now include `planId` for audit correlation.
+- Short-lived `PlanStore` and `executePlan(planId)` support approval-bound execution of the exact
+  stored plan. The default `InMemoryPlanStore` is capped at 1024 plans with a 15-minute TTL, and a
+  successful execution consumes the plan.
+- Explicit `requestKey` / `request_key` idempotency keys on generation tools. Duplicate keys replay
+  the first result, including provider failures that may already have incurred a charge, using a
+  bounded 30-minute process-local cache.
+- `cuckoo4j-bom` platform aligning all published modules and `jackson-databind`, plus a compilable,
+  unpublished `cuckoo4j-samples` application with LangChain4j and AgentScope examples.
+- `NetworkEgressPolicy` for opt-in DNS-aware provider egress checks, including private/reserved
+  address rejection and hop-by-hop redirect validation.
+
+### Changed
+
+- LangChain4j tools now delegate to the shared `CuckooMediaOperations` implementation while the
+  existing `cn.tolim.cuckoo4j.langchain4j` types remain as compatibility facades.
+- AgentScope tools report approval denials as `ToolResultState.DENIED` and other JSON errors as
+  `ToolResultState.ERROR`; optional parameters are explicit, and filtered toolkits register only
+  allowed tools, keeping allowlists fail-closed when tool deletion is disabled.
+- Vector tools now accept an array of texts instead of comma-separated text, so a comma inside a
+  sentence no longer changes the number of embedding inputs. The old string overload remains
+  available for source compatibility in LangChain4j.
+- LangChain4j tool schemas now mark aspect ratio, resolution, voice and options parameters as
+  optional, and blank tool-whitelist entries fail fast.
+- Agent tool descriptions now expose the supported `options_json` field names, including budget,
+  compression, references and provider/model preferences, so models no longer have to guess the
+  policy schema.
+- Agent tool JSON now defaults to a redacted summary that omits full prompt text, segments, vector
+  input text and local absolute paths. Options can request `"detail":"detail"` for trusted
+  developer workflows; LangChain4j and AgentScope adapters expose `executePlan` /
+  `cuckoo4j_execute_plan`.
+- Javadoc builds now run with `Xdoclint:all,-missing`; the BOM and samples are included in the
+  standard build, while samples remain unpublished.
+- OpenAI-compatible asynchronous image/speech calls now use a shared daemon virtual-thread executor
+  instead of the common fork-join pool, avoiding blocked carrier threads during polling. Terminal
+  video submissions are removed from the provider's in-memory metadata map.
+- `ProcessCommandExecutor` now keeps at most 8 MiB per stdout/stderr stream by default, drains the
+  excess without blocking the child process and exposes a configurable constructor for tighter
+  memory bounds.
+- GitHub Packages publishing now runs a clean build and tests before uploading artifacts.
+- Release and GitHub Packages workflows install FFmpeg before verification. Release notes are
+  extracted from only the matching changelog section, Maven Central authentication failures fail
+  fast, and the GitHub Release is created only after package publication succeeds.
+
+### Security
+
+- Agent tool references reject local/custom schemes and non-public literal IP addresses by
+  default. Applications must pass `ReferenceAccessPolicy.allowAll()` or a custom policy to opt in.
+  Because `remoteOnly()` deliberately does not resolve DNS, high-security deployments should also
+  configure a host allowlist and network egress controls.
+- Provider deployments can opt into `NetworkEgressPolicy.publicOnly()` to reject DNS results in
+  loopback, private, link-local, multicast or reserved ranges and validate every redirect hop.
+  JDK `HttpClient` re-resolves during connection establishment, so a controlled egress proxy or
+  firewall remains necessary against DNS rebinding.
 
 ## [0.1.0] - 2026-11-27
 

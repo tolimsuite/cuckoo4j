@@ -42,12 +42,16 @@ docs: publish bilingual readme
 - Dependency versions live in `gradle/libs.versions.toml`; explain any new dependency in the pull
   request.
 - Keep the dependency direction: `contract` is dependency-free; `core`, `foundation` and `provider`
-  depend on `contract`; media modules depend on `foundation`; the LangChain4j bridge depends on
-  `core`; the starter aggregates runtime modules.
+  depend on `contract`; media modules depend on `foundation`; `ai-tools` depends on `core` and holds
+  framework-neutral tool support; the LangChain4j and AgentScope bridges depend on `core` and
+  `ai-tools`; the starter bundles `contract`, `core`, `foundation`, the media modules and
+  LangChain4j, while `provider` remains an opt-in protocol adapter. `cuckoo4j-bom` is a published
+  platform for released modules; `cuckoo4j-samples` is compile-only and must not be published.
 - Provider modules are protocol adapters, not vendor SDKs. Do not add vendor-specific model
   catalogs, default prompts or fixed vendor submodules.
 - Keep media commands argument-based. Never interpolate untrusted text into a shell command.
 - All Java packages must start with `cn.tolim.cuckoo4j.`.
+- Public Javadoc must pass `Xdoclint:all,-missing`; broken tags or HTML fail the build.
 - Keep public API changes binary-compatible where possible and document them in Javadoc and the
   changelog.
 
@@ -82,7 +86,7 @@ gradle.ext.cuckoo4jVersion = '0.1.0'
 
 To release, update that value, update `CHANGELOG.md` / `CHANGELOG.zh.md`, and merge to `main`.
 Publish only after the full build and package-name checks pass. Release artifacts must include
-sources, Javadoc and the `Automatic-Module-Name` manifest metadata.
+sources, Javadoc, the `Automatic-Module-Name` manifest metadata, and the `cuckoo4j-bom` POM.
 
 The `Release` GitHub workflow detects a version change in `settings.gradle`, builds and tests,
 signs all publications, uploads the complete Maven repository bundle to Maven Central, waits for

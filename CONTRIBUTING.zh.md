@@ -41,10 +41,14 @@ docs: publish bilingual readme
 - 使用 Java 25 与 Gradle Wrapper 9.9；禁止引入第二套构建工具。
 - 依赖版本统一维护在 `gradle/libs.versions.toml`；Pull Request 必须说明新增依赖的用途。
 - 保持依赖方向：`contract` 无第三方依赖；`core`、`foundation` 与 `provider` 依赖 `contract`；
-  媒体模块依赖 `foundation`；LangChain4j 桥接依赖 `core`；Starter 聚合运行时模块。
+  媒体模块依赖 `foundation`；`ai-tools` 依赖 `core` 并提供框架无关的工具支持；LangChain4j 与
+  AgentScope 桥接依赖 `core` 和 `ai-tools`；Starter 聚合 `contract`、`core`、`foundation`、
+  媒体模块与 LangChain4j，`provider` 仍是可选的协议适配器。`cuckoo4j-bom` 是已发布模块的
+  platform；`cuckoo4j-samples` 仅参与编译检查，禁止发布。
 - Provider 模块是协议适配器，不是厂商 SDK。禁止添加厂商模型目录、默认提示词或固定厂商子模块。
 - 媒体命令必须使用参数列表，禁止把不可信文本拼接进 shell 命令。
 - 所有 Java 包名必须以 `cn.tolim.cuckoo4j.` 开头。
+- 公共 Javadoc 必须通过 `Xdoclint:all,-missing`；标签或 HTML 结构错误会导致构建失败。
 - 尽量保持公共 API 二进制兼容，并在 Javadoc 与变更日志中记录变更。
 
 ## 测试与检查
@@ -77,7 +81,7 @@ gradle.ext.cuckoo4jVersion = '0.1.0'
 
 发布时修改该值，同时更新 `CHANGELOG.md` / `CHANGELOG.zh.md`，然后合并到 `main`。只有在完整构建
 与包名检查通过后才能发布。发布制品必须包含 sources、Javadoc 与 `Automatic-Module-Name`
-manifest 元数据。
+manifest 元数据，并包含 `cuckoo4j-bom` POM。
 
 `Release` GitHub 工作流会检测 `settings.gradle` 的版本变化，执行构建与测试、签名全部制品、
 把完整 Maven 仓库 bundle 上传到 Maven Central，等待 Central 校验通过后创建 `v<version>`

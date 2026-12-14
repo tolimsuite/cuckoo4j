@@ -18,6 +18,7 @@
   <img alt="Java 25" src="https://img.shields.io/badge/Java-25-orange.svg">
   <img alt="Gradle 9.9" src="https://img.shields.io/badge/Gradle-9.9-02303A.svg">
   <img alt="LangChain4j 1.23" src="https://img.shields.io/badge/LangChain4j-1.23-6A5ACD.svg">
+  <img alt="AgentScope 2.0.5" src="https://img.shields.io/badge/AgentScope-2.0.5-4B8BBE.svg">
   <img alt="Spring Boot 4.2" src="https://img.shields.io/badge/Spring_Boot-4.2-6DB33F.svg">
   <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-success.svg">
 </p>
@@ -80,11 +81,16 @@ cuckoo4j 是一个**面向开发者的库**，不是模型服务。它不训练�
                                                 └─────────────────┘
 
   稳定契约与 SPI：cuckoo4j-contract
-  可选集成：    cuckoo4j-langchain4j · cuckoo4j-spring-boot-starter
+  共享 Agent 工具：cuckoo4j-ai-tools
+  可选集成：        cuckoo4j-langchain4j · cuckoo4j-agentscope ·
+                    cuckoo4j-spring-boot-starter
 ```
 
 `cuckoo4j-core` 依赖 `cuckoo4j-contract`；媒体模块依赖 `cuckoo4j-foundation`，后者依赖
-`cuckoo4j-contract`；LangChain4j 桥接模块依赖 `cuckoo4j-core`；Starter 聚合运行时模块。
+`cuckoo4j-contract`；LangChain4j 与 AgentScope 桥接模块依赖 `cuckoo4j-core` 和
+`cuckoo4j-ai-tools`。共享模块提供框架无关的工具选项、成本审批策略、JSON 视图与媒体操作；
+Starter 聚合 `contract`、`core`、`foundation`、三个媒体模块与 LangChain4j；
+`cuckoo4j-provider` 属于协议适配器而非应用运行时，因此保持显式可选依赖。
 
 ## 仓库结构
 
@@ -97,7 +103,11 @@ cuckoo4j 是一个**面向开发者的库**，不是模型服务。它不训练�
 | `cuckoo4j-media-video` | FFmpeg 视频后处理、音轨混合、HDR 与编码配置 |
 | `cuckoo4j-media-audio` | FFmpeg 音频后处理、变调不变速、响度、真峰值与声道布局 |
 | `cuckoo4j-media-image` | ImageIO/Java2D 缩放、裁切、补边、EXIF、ICC 与智能裁切 |
+| `cuckoo4j-ai-tools` | 框架无关的工具选项、成本审批、JSON 视图与媒体操作，供各 Agent 桥接共享 |
 | `cuckoo4j-langchain4j` | LangChain4j 工具、Assistant 工厂、媒体内容映射与媒体 ChatModel |
+| `cuckoo4j-agentscope` | 原生 AgentScope 工具、Toolkit 工厂与只读工具元数据 |
+| `cuckoo4j-bom` | 统一 cuckoo4j 模块与 Jackson 版本的已发布 platform |
+| `cuckoo4j-samples` | 可编译的 LangChain4j 与 AgentScope 示例，不发布 |
 | `cuckoo4j-spring-boot-starter` | 可选 Spring Boot 自动配置、Actuator 端点与工作区清理 |
 | `cuckoo4j-media` | 聚合目录，本身不含源码 |
 | `gradle/libs.versions.toml` | 依赖版本唯一来源 |
@@ -114,13 +124,13 @@ cuckoo4j 是一个**面向开发者的库**，不是模型服务。它不训练�
 
 ```groovy
 dependencies {
-    implementation 'cn.tolim:cuckoo4j-contract:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-core:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-foundation:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-provider:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-media-video:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-media-audio:0.1.0'
-    implementation 'cn.tolim:cuckoo4j-media-image:0.1.0'
+    implementation platform('cn.tolim:cuckoo4j-bom:0.1.0')
+    implementation 'cn.tolim:cuckoo4j-core'
+    implementation 'cn.tolim:cuckoo4j-foundation'
+    implementation 'cn.tolim:cuckoo4j-provider'
+    implementation 'cn.tolim:cuckoo4j-media-video'
+    implementation 'cn.tolim:cuckoo4j-media-audio'
+    implementation 'cn.tolim:cuckoo4j-media-image'
 }
 ```
 
@@ -128,11 +138,16 @@ dependencies {
 
 ```groovy
 // LangChain4j 工具与 Assistant 工厂
-implementation 'cn.tolim:cuckoo4j-langchain4j:0.1.0'
+implementation 'cn.tolim:cuckoo4j-langchain4j'
+
+// AgentScope 原生工具
+implementation 'cn.tolim:cuckoo4j-agentscope'
 
 // Spring Boot 4 自动配置
-implementation 'cn.tolim:cuckoo4j-spring-boot-starter:0.1.0'
+implementation 'cn.tolim:cuckoo4j-spring-boot-starter'
 ```
+
+推荐通过 BOM 消费已发布模块。`cuckoo4j-samples` 是仓库内可构建的示例模块，有意不发布。
 
 ## 快速开始
 
@@ -421,21 +436,118 @@ String answer = assistant.answer("帮我规划一个 30 秒的赛博朋克追车
 - 评估：`assessVideo`、`assessAudio`、`assessImage`、`assessVector`
 - 生成：`generateVideo` / `generateVideoWithOptions`、`generateAudio` /
   `generateAudioWithOptions`、`generateImage` / `generateImageWithOptions`
+- 计划执行：`executePlan`
 - 查询：`capabilities`、`costReport`
 
-工具返回 JSON 摘要，包含 Provider/模型、生成时长、拉伸倍数、片段数、成本、降级项与 artifact
-路径。生成工具执行前会经过 `CostApprovalPolicy`，默认只允许零成本计划。
-`CuckooAssistantFactory` 接受开发者提供的 ChatMemory、ChatMemoryProvider、InputGuardrail、
-OutputGuardrail 与工具白名单。
+工具默认返回脱敏 JSON 摘要，包含 Provider/模型、生成时长、拉伸倍数、片段数、成本、降级项、
+artifact 文件名，以及用于审计关联的 `planId`。摘要不包含完整提示词、片段明细与本地绝对路径。
+可信开发者流程如需完整提示词、片段与本地路径，可在 `...WithOptions` 规划/生成工具的 options
+JSON 中传入 `"detail":"detail"`。通过 options JSON 提供的引用会先经过
+`ReferenceAccessPolicy` 校验，默认只接受公网 HTTP(S) URL，并拒绝本地主机名与字面量回环、
+私网、链路本地、组播和保留 IP。可通过
+`ReferenceAccessPolicy.remoteOnly(Set.of("cdn.example.com", "*.assets.example.com"))` 增加主机
+白名单。如需允许本地 `file:` 引用，确认可达文件范围后，以第四个构造参数传入
+`ReferenceAccessPolicy.allowAll()` 或自定义策略。`remoteOnly()` 不解析 DNS；高安全场景应同时
+配置网络出口控制。向量工具接收文本数组，单条文本中的逗号不会再改变 embedding 输入数量。
+生成工具执行前会经过 `CostApprovalPolicy`，默认只允许零成本计划。`CuckooAssistantFactory`
+接受开发者提供的 ChatMemory、ChatMemoryProvider、InputGuardrail、OutputGuardrail 与工具白名单。
+生成工具还接受可选 `requestKey`：同一 key 与同一参数会等待或重放第一次结果，包括可能已经
+产生费用的 Provider 失败，因此同一进程内的超时重试不会重复计费；若要有意重试，请换新 key。
+规划默认写入 `InMemoryPlanStore`（15 分钟 TTL、最多 1024 条）；多实例审批交接可在第五个构造
+参数传入共享 `PlanStore`。收到 `approval-required` 后可调用 `executePlan(planId)`，对同一份
+已存计划重新审批并执行；成功执行会消费该计划。
 
 `CuckooMediaChatModel` 是确定性的媒体 ChatModel 适配器：把 `String -> MediaIntent` 映射函数接到
 规划/执行管线，返回 `AiMessage`。它适合工具链和测试，不是通用大模型。
+
+## AgentScope
+
+```java
+import cn.tolim.cuckoo4j.agentscope.CuckooAgentScopeToolkit;
+import cn.tolim.cuckoo4j.agentscope.CuckooAgentScopeTools;
+import cn.tolim.cuckoo4j.ai.CostApprovalPolicy;
+import io.agentscope.core.ReActAgent;
+import io.agentscope.core.model.Model;
+import io.agentscope.core.tool.Toolkit;
+
+import java.math.BigDecimal;
+
+CuckooAgentScopeTools tools =
+        new CuckooAgentScopeTools(cuckoo.planner(), cuckoo,
+                CostApprovalPolicy.upTo(new BigDecimal("0.50"), "USD"));
+Toolkit toolkit = CuckooAgentScopeToolkit.create(tools);
+
+Model chatModel = applicationModel(); // 应用提供的 AgentScope 模型
+ReActAgent agent = ReActAgent.builder()
+        .name("media-assistant")
+        .sysPrompt(applicationSystemPrompt) // cuckoo4j 不提供默认提示词
+        .model(chatModel)
+        .toolkit(toolkit)
+        .build();
+```
+
+`applicationModel()` 与 `applicationSystemPrompt` 是由应用提供的占位符；cuckoo4j 不提供模型客户端
+或系统提示词。
+
+桥接模块注册原生 AgentScope `@Tool` 方法，工具名采用 snake_case 并统一加前缀：
+
+- 规划：`cuckoo4j_plan_video` / `cuckoo4j_plan_video_with_options`、
+  `cuckoo4j_plan_audio` / `cuckoo4j_plan_audio_with_options`、
+  `cuckoo4j_plan_image` / `cuckoo4j_plan_image_with_options`、`cuckoo4j_plan_vector`
+- 评估：`cuckoo4j_assess_video`、`cuckoo4j_assess_audio`、`cuckoo4j_assess_image`、
+  `cuckoo4j_assess_vector`
+- 生成：`cuckoo4j_generate_video` / `cuckoo4j_generate_video_with_options`、
+  `cuckoo4j_generate_audio` / `cuckoo4j_generate_audio_with_options`、
+  `cuckoo4j_generate_image` / `cuckoo4j_generate_image_with_options`
+- 计划执行：`cuckoo4j_execute_plan`
+- 查询：`cuckoo4j_capabilities`、`cuckoo4j_cost_report`
+
+只读工具同时声明 `readOnly = true` 与 `concurrencySafe = true`。六个生成工具均声明
+`concurrencySafe = false`，避免模型在一次响应中并行发起多笔计费请求；同时声明
+`timeoutManaged = true`，让已配置的 Provider 超时生效，而不是 AgentScope 的默认工具超时。
+生成仍可能较慢，不要盲目重试，因为重试可能再次产生费用。
+
+`CuckooAgentScopeToolkit.create(tools, allowedToolNames)` 先在暂存 Toolkit 中注册，再只注册允许
+的工具。因此即使目标 Toolkit 禁止删除工具，白名单仍保持 fail-closed。未知、null 或空白名称
+会快速失败，不会退化成暴露全部工具。
+
+工具结果是紧凑的 JSON `ToolResultBlock`。审批拒绝设置 `ToolResultState.DENIED`；非法参数与
+其他归一化后的 cuckoo4j 失败设置 `ToolResultState.ERROR`；成功结果设置 `SUCCESS`。JSON 正文
+仍会返回，Agent 循环可继续处理。
+
+生成工具在规划后、调用 Provider 前检查 `CostApprovalPolicy`。双参数构造函数默认使用
+`freeOnly()`，因此计费计划会返回 `approval-required` JSON error，直到应用显式提供
+`upTo(...)` 等额度策略或自定义审批策略。`allowAll()` 仅用于可信原型。计划、生成结果与
+`approval-required` JSON 都包含 `planId`。审批完成后调用 `cuckoo4j_execute_plan(plan_id)` 或
+`CuckooMediaOperations.executePlan(planId)`，会针对同一份已存计划重新应用当前审批策略并执行；
+成功执行会消费该计划。默认计划存储是进程内 15 分钟、最多 1024 条的 `InMemoryPlanStore`；
+若审批由其他进程完成，请提供共享 `PlanStore`。
+
+生成工具接受可选 `request_key`。相同 key 与相同工具参数会等待或重放第一次结果；该
+at-most-once 语义覆盖可能已经产生费用的 Provider 失败，因此 Provider 失败后的有意重试必须换
+新 key。key 与结果均限于当前进程，容量有界并在 30 分钟后过期。工具输出默认脱敏，不包含提示词、
+片段或本地绝对路径；可信开发者流程可通过 `options_json` 的 `"detail":"detail"` 获取完整视图，
+`execute_plan` 会保留规划时选择的 detail 级别。
+
+通过 options JSON 提供的引用默认使用 `ReferenceAccessPolicy.remoteOnly()`。只有确认 Agent 可
+访问相应本地文件与主机后，才应使用四参数构造函数配合
+`ReferenceAccessPolicy.remoteOnly(allowedHosts)`、`ReferenceAccessPolicy.allowAll()` 或自定义
+策略。默认策略会拒绝非公网字面量 IP，但有意不解析 DNS；高安全部署应配合网络出口控制。桥接
+模块在版本目录中固定为 `io.agentscope:agentscope-core:2.0.5`。
 
 ## 安全与工作区
 
 - **SecretProvider** 在请求时解析 API Key，配置对象无需保存明文；错误信息会脱敏已解析的 secret。
 - **DownloadPolicy** 对 API 控制端点、重定向目标、artifact 下载与 HTTP(S) 引用应用 scheme/host
   规则。若设置 `allowedHosts`，需同时包含 Provider 网关主机与所有下载主机。
+- **ReferenceAccessPolicy** 在调用 Provider 前校验由 LLM 选择的引用。LangChain4j 与 AgentScope
+  工具默认只允许公网 HTTP(S)；本地/自定义 scheme、URL 内嵌凭据与字面量非公网 IP 均会被拒绝，
+  本地访问需显式使用 `allowAll()` 或自定义策略。该策略有意不解析 DNS。
+- **NetworkEgressPolicy** 提供可选的 DNS 感知 Provider 出口校验。通过
+  `OpenAiCompatibleConfig` 的 `.egressPolicy(NetworkEgressPolicy.publicOnly())` 拒绝解析到回环、
+  私网、链路本地、组播或保留 IPv4/IPv6 地址的主机，并逐跳校验重定向。默认仍为 `allowAll()`，
+  以兼容本地 OpenAI-compatible 网关。JDK `HttpClient` 在建连时会再次解析 DNS，因此这不是完整的
+  DNS 重绑定防护；受控代理或防火墙仍是最终边界。
 - **TLS/代理** 通过 `.httpClient(...)` 注入开发者自己的 `HttpClient`。
 - **原子写入与校验和。** `WorkspaceFiles.writeAtomic` 与 `WorkspaceFiles.sha256` 可用于自定义管线；
   生成的 artifact 带 `cuckoo4j.sha256` 属性。
@@ -448,6 +560,14 @@ OutputGuardrail 与工具白名单。
 ./gradlew clean build              # 编译、测试、包名检查、jar
 ./gradlew test                     # 全部模块测试
 ./gradlew checkPackageNames        # 包名前缀检查
+./gradlew :cuckoo4j-samples:run    # 编译并运行无外部依赖的示例
+```
+
+Javadoc 任务使用 `Xdoclint:all,-missing`，公共 Javadoc 结构错误会直接导致构建失败。无需发布即可
+检查 BOM POM：
+
+```bash
+./gradlew :cuckoo4j-bom:generatePomFileForMavenJavaPublication
 ```
 
 本机安装 FFmpeg 后可启用真实 FFmpeg 集成测试：
@@ -468,13 +588,20 @@ CUCKOO4J_FFMPEG=/path/to/ffmpeg ./gradlew clean build --no-build-cache
 - 图像适配使用高质量重采样/裁切/补边，不包含生成式超分辨率。
 - 媒体后处理依赖本机 FFmpeg；未安装时规划仍可用，执行需要本地处理的计划会明确失败。
 - 0.1 版本不内置持久化成本台账、任务队列或分布式调度；`CostLedger` 与 `GenerationPipeline` 是扩展点。
+- 计划存储与 request-key 缓存默认是进程内组件。多实例部署应提供共享 `PlanStore`，并在网关层
+  增加幂等控制；内置 request-key 缓存容量有界，30 分钟后过期。
 - 高级媒体操作都是 opt-in。HDR 输出需显式使用 `VideoEncodingProfile.hevc10BitHdr()`；软字幕只在
   最终封装 pass mux，若在处理器之外再次转码仍可能丢失；Rubberband 依赖 FFmpeg 编译选项；
   `TruePeakLimit` 仍基于 `alimiter` 样本峰值；内置 SmartCrop 只有 center/entropy，人脸/语义裁切
   需要实现 `SmartCropFocus`。
 - `generateAsync()` 对调用方是非阻塞 API，`generate()` 仍是同步便捷方法；`negativePrompt` 仅在
   配置 `negativePromptField` 后发送。
+- `NetworkEgressPolicy.publicOnly()` 会在每次请求前校验 DNS 结果，但无法把已校验地址固定到后续
+  JDK 连接。应将其视为纵深防御，不能替代受限出口代理或防火墙。
 - `WorkspaceJanitor` 不会自动调度；请由应用调度 `cleanup()`，或使用上述 Spring 配置。
+- AgentScope 适配面向 `io.agentscope:agentscope-core:2.0.5`。AgentScope 的工具注解与
+  `ToolResultBlock` API 仍在演进，升级时需复核桥接实现。Spring Starter 不会自动装配 AgentScope
+  工具；请使用应用自己的 `PlanningEngine` 与 `GenerationPipeline` 手动构造。
 
 ## 参与贡献
 
