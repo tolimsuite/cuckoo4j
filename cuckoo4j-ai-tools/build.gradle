@@ -1,0 +1,6 @@
+description = 'cuckoo4j AI tools: framework-neutral tool options, approval policy and deterministic JSON views'
+
+dependencies {
+    api project(':cuckoo4j-core')
+    implementation libs.jackson.databind
+}

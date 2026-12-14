@@ -5,6 +5,7 @@ jackson = "2.22.3"
 langchain4j = "1.23.0"
 springBoot = "4.2.0"
 assertj = "3.27.7"
+agentscope = "2.0.5"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -14,6 +15,7 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 
 langchain4j = { module = "dev.langchain4j:langchain4j", version.ref = "langchain4j" }
+agentscope-core = { module = "io.agentscope:agentscope-core", version.ref = "agentscope" }
 
 spring-boot = { module = "org.springframework.boot:spring-boot", version.ref = "springBoot" }
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure", version.ref = "springBoot" }

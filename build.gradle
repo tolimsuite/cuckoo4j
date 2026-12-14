@@ -8,25 +8,33 @@ allprojects {
 }
 
 def umbrellaProjects = [':cuckoo4j-media'] as Set
+def platformProjects = [':cuckoo4j-bom'] as Set
+def unpublishedProjects = [':cuckoo4j-samples'] as Set
+def libsCatalog = libs
+def javaRelease = libsCatalog.versions.java.get().toInteger()
 
 subprojects {
-    if (path in umbrellaProjects) {
+    if (path in umbrellaProjects || path in platformProjects) {
         return
     }
 
     apply plugin: 'java-library'
-    apply plugin: 'maven-publish'
+    if (!(path in unpublishedProjects)) {
+        apply plugin: 'maven-publish'
+    }
 
     java {
         toolchain {
-            languageVersion = JavaLanguageVersion.of(libs.versions.java.get().toInteger())
+            languageVersion = JavaLanguageVersion.of(javaRelease)
         }
-        withSourcesJar()
-        withJavadocJar()
+        if (!(path in unpublishedProjects)) {
+            withSourcesJar()
+            withJavadocJar()
+        }
     }
 
     tasks.withType(JavaCompile).configureEach {
-        options.release = 25
+        options.release = javaRelease
         options.encoding = 'UTF-8'
         options.compilerArgs += [
                 '-Xlint:all',
@@ -38,14 +46,14 @@ subprojects {
     }
 
     dependencies {
-        testImplementation platform(libs.junit.bom)
-        testImplementation libs.junit.jupiter
-        testRuntimeOnly libs.junit.platform.launcher
+        testImplementation platform(libsCatalog.junit.bom)
+        testImplementation libsCatalog.junit.jupiter
+        testRuntimeOnly libsCatalog.junit.platform.launcher
     }
 
     tasks.withType(Javadoc).configureEach {
         options.encoding = 'UTF-8'
-        options.addStringOption('Xdoclint:none', '-quiet')
+        options.addStringOption('Xdoclint:all,-missing', '-quiet')
     }
 
     tasks.withType(Test).configureEach {
@@ -64,14 +72,25 @@ subprojects {
             'cuckoo4j-foundation'                 : 'cn.tolim.cuckoo4j.foundation',
             'cuckoo4j-provider'                   : 'cn.tolim.cuckoo4j.provider',
             'cuckoo4j-core'                       : 'cn.tolim.cuckoo4j.core',
+            'cuckoo4j-ai-tools'                   : 'cn.tolim.cuckoo4j.ai',
             'cuckoo4j-media-video'                : 'cn.tolim.cuckoo4j.media.video',
             'cuckoo4j-media-audio'                : 'cn.tolim.cuckoo4j.media.audio',
             'cuckoo4j-media-image'                : 'cn.tolim.cuckoo4j.media.image',
             'cuckoo4j-langchain4j'                : 'cn.tolim.cuckoo4j.langchain4j',
+            'cuckoo4j-agentscope'                 : 'cn.tolim.cuckoo4j.agentscope',
             'cuckoo4j-spring-boot-starter'        : 'cn.tolim.cuckoo4j.spring'
     ]
 
     def automaticModuleName = moduleNames[name] ?: "cn.tolim.cuckoo4j.${name.replace('-', '.')}"
+
+    tasks.withType(Jar).configureEach {
+        from(rootProject.file('LICENSE')) {
+            into 'META-INF'
+        }
+        from(rootProject.file('NOTICE')) {
+            into 'META-INF'
+        }
+    }
 
     jar {
         manifest {
@@ -79,62 +98,66 @@ subprojects {
         }
     }
 
-    publishing {
-        repositories {
-            maven {
-                name = 'staging'
-                url = rootProject.layout.buildDirectory.dir('staging-repo')
-            }
-            maven {
-                name = 'github'
-                url = uri('https://maven.pkg.github.com/tolimsuite/cuckoo4j')
-                credentials {
-                    username = findProperty('gpr.user') ?: System.getenv('GITHUB_ACTOR')
-                    password = findProperty('gpr.key') ?: System.getenv('GITHUB_TOKEN')
+    if (!(path in unpublishedProjects)) {
+        publishing {
+            repositories {
+                maven {
+                    name = 'staging'
+                    url = rootProject.layout.buildDirectory.dir('staging-repo')
+                }
+                maven {
+                    name = 'github'
+                    url = uri('https://maven.pkg.github.com/tolimsuite/cuckoo4j')
+                    credentials {
+                        username = findProperty('gpr.user') ?: System.getenv('GITHUB_ACTOR')
+                        password = findProperty('gpr.key') ?: System.getenv('GITHUB_TOKEN')
+                    }
                 }
             }
-        }
-        publications {
-            mavenJava(MavenPublication) {
-                from components.java
-                pom {
-                    name = project.name
-                    description = project.description ?: 'cuckoo4j multimodal generation planning and cost-control toolkit'
-                    url = 'https://github.com/tolimsuite/cuckoo4j'
-                    licenses {
-                        license {
-                            name = 'Apache License, Version 2.0'
-                            url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
-                            distribution = 'repo'
+            publications {
+                mavenJava(MavenPublication) {
+                    from components.java
+                    pom {
+                        name = project.name
+                        description = providers.provider {
+                            project.description ?: 'cuckoo4j multimodal generation planning and cost-control toolkit'
                         }
-                    }
-                    developers {
-                        developer {
-                            id = 'tolim'
+                        url = 'https://github.com/tolimsuite/cuckoo4j'
+                        licenses {
+                            license {
+                                name = 'Apache License, Version 2.0'
+                                url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                                distribution = 'repo'
+                            }
+                        }
+                        developers {
+                            developer {
+                                id = 'tolim'
+                                name = 'TOLIM Technologies Pte. Ltd.'
+                                url = 'https://tolim.cn'
+                            }
+                        }
+                        organization {
                             name = 'TOLIM Technologies Pte. Ltd.'
                             url = 'https://tolim.cn'
                         }
-                    }
-                    organization {
-                        name = 'TOLIM Technologies Pte. Ltd.'
-                        url = 'https://tolim.cn'
-                    }
-                    scm {
-                        connection = 'scm:git:https://github.com/tolimsuite/cuckoo4j.git'
-                        developerConnection = 'scm:git:ssh://git@github.com/tolimsuite/cuckoo4j.git'
-                        url = 'https://github.com/tolimsuite/cuckoo4j'
+                        scm {
+                            connection = 'scm:git:https://github.com/tolimsuite/cuckoo4j.git'
+                            developerConnection = 'scm:git:ssh://git@github.com/tolimsuite/cuckoo4j.git'
+                            url = 'https://github.com/tolimsuite/cuckoo4j'
+                        }
                     }
                 }
             }
         }
-    }
 
-    def signingKey = findProperty('signingKey')
-    if (signingKey != null && !signingKey.toString().isBlank()) {
-        apply plugin: 'signing'
-        signing {
-            useInMemoryPgpKeys(signingKey.toString(), findProperty('signingPassword')?.toString())
-            sign publishing.publications.mavenJava
+        def signingKey = findProperty('signingKey')
+        if (signingKey != null && !signingKey.toString().isBlank()) {
+            apply plugin: 'signing'
+            signing {
+                useInMemoryPgpKeys(signingKey.toString(), findProperty('signingPassword')?.toString())
+                sign publishing.publications.mavenJava
+            }
         }
     }
 

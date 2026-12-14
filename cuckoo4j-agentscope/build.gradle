@@ -1,0 +1,7 @@
+description = 'cuckoo4j AgentScope bridge: native AgentScope tools for planning, assessing and generating media'
+
+dependencies {
+    api project(':cuckoo4j-core')
+    api project(':cuckoo4j-ai-tools')
+    api libs.agentscope.core
+}

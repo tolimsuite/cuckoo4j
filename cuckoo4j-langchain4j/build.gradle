@@ -2,6 +2,6 @@ description = 'cuckoo4j LangChain4j bridge: media tools, AiServices facade and m
 
 dependencies {
     api project(':cuckoo4j-core')
+    api project(':cuckoo4j-ai-tools')
     api libs.langchain4j
-    api libs.jackson.databind
 }

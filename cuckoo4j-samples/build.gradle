@@ -1,0 +1,15 @@
+plugins {
+    id 'application'
+}
+
+description = 'Compile-only LangChain4j and AgentScope integration samples'
+
+dependencies {
+    implementation project(':cuckoo4j-core')
+    implementation project(':cuckoo4j-langchain4j')
+    implementation project(':cuckoo4j-agentscope')
+}
+
+application {
+    mainClass = 'cn.tolim.cuckoo4j.samples.Samples'
+}

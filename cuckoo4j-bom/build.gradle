@@ -1,0 +1,84 @@
+plugins {
+    id 'java-platform'
+    id 'maven-publish'
+}
+
+description = 'cuckoo4j Bill of Materials: aligns published cuckoo4j modules and Jackson'
+
+dependencies {
+    constraints {
+        api project(':cuckoo4j-contract')
+        api project(':cuckoo4j-core')
+        api project(':cuckoo4j-foundation')
+        api project(':cuckoo4j-provider')
+        api project(':cuckoo4j-media:cuckoo4j-media-video')
+        api project(':cuckoo4j-media:cuckoo4j-media-audio')
+        api project(':cuckoo4j-media:cuckoo4j-media-image')
+        api project(':cuckoo4j-ai-tools')
+        api project(':cuckoo4j-langchain4j')
+        api project(':cuckoo4j-agentscope')
+        api project(':cuckoo4j-spring-boot-starter')
+        api libs.jackson.databind
+    }
+}
+
+publishing {
+    repositories {
+        maven {
+            name = 'staging'
+            url = rootProject.layout.buildDirectory.dir('staging-repo')
+        }
+        maven {
+            name = 'github'
+            url = uri('https://maven.pkg.github.com/tolimsuite/cuckoo4j')
+            credentials {
+                username = findProperty('gpr.user') ?: System.getenv('GITHUB_ACTOR')
+                password = findProperty('gpr.key') ?: System.getenv('GITHUB_TOKEN')
+            }
+        }
+    }
+    publications {
+        mavenJava(MavenPublication) {
+            from components.javaPlatform
+            pom {
+                name = project.name
+                description = providers.provider {
+                    project.description ?: 'cuckoo4j Bill of Materials'
+                }
+                url = 'https://github.com/tolimsuite/cuckoo4j'
+                licenses {
+                    license {
+                        name = 'Apache License, Version 2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                        distribution = 'repo'
+                    }
+                }
+                developers {
+                    developer {
+                        id = 'tolim'
+                        name = 'TOLIM Technologies Pte. Ltd.'
+                        url = 'https://tolim.cn'
+                    }
+                }
+                organization {
+                    name = 'TOLIM Technologies Pte. Ltd.'
+                    url = 'https://tolim.cn'
+                }
+                scm {
+                    connection = 'scm:git:https://github.com/tolimsuite/cuckoo4j.git'
+                    developerConnection = 'scm:git:ssh://git@github.com/tolimsuite/cuckoo4j.git'
+                    url = 'https://github.com/tolimsuite/cuckoo4j'
+                }
+            }
+        }
+    }
+}
+
+def signingKey = findProperty('signingKey')
+if (signingKey != null && !signingKey.toString().isBlank()) {
+    apply plugin: 'signing'
+    signing {
+        useInMemoryPgpKeys(signingKey.toString(), findProperty('signingPassword')?.toString())
+        sign publishing.publications.mavenJava
+    }
+}
