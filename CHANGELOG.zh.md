@@ -4,6 +4,8 @@ cuckoo4j 的重要变更记录在此。
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### 新增
 
 - AgentScope 桥接模块（`cuckoo4j-agentscope`）：提供规划、评估、生成、能力查询与成本报告的
@@ -48,6 +50,8 @@ cuckoo4j 的重要变更记录在此。
 - GitHub Packages 发布前先执行 clean build 与测试。
 - Release 与 GitHub Packages 工作流在验证前安装 FFmpeg；发布说明只提取对应版本的 changelog
   段落，Maven Central 认证失败会立即终止，且 GitHub Release 仅在包发布成功后创建。
+- Release 工作流在创建 GitHub Release 后，将对应版本的中文变更摘要、Maven Central BOM 与
+  Release 链接以飞书卡片发送到群；通过 `FEISHU_WEBHOOK_URL` 配置自定义机器人。
 
 ### 安全
 

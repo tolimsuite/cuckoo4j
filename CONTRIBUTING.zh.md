@@ -76,7 +76,7 @@ fixture。媒体测试应同时覆盖命令构造断言，并在 FFmpeg 可用�
 发布版本号统一维护在 `settings.gradle`：
 
 ```groovy
-gradle.ext.cuckoo4jVersion = '0.1.0'
+gradle.ext.cuckoo4jVersion = '0.1.1'
 ```
 
 发布时修改该值，同时更新 `CHANGELOG.md` / `CHANGELOG.zh.md`，然后合并到 `main`。只有在完整构建
@@ -85,7 +85,8 @@ manifest 元数据，并包含 `cuckoo4j-bom` POM。
 
 `Release` GitHub 工作流会检测 `settings.gradle` 的版本变化，执行构建与测试、签名全部制品、
 把完整 Maven 仓库 bundle 上传到 Maven Central，等待 Central 校验通过后创建 `v<version>`
-GitHub Release 与 tag。独立的 `Publish to GitHub Packages` 工作流用于按需发布当前版本。
+GitHub Release 与 tag，并将对应版本的中文变更摘要以飞书卡片发送到群。独立的
+`Publish to GitHub Packages` 工作流用于按需发布当前版本。
 
 需要配置的仓库 Secret：
 
@@ -95,6 +96,7 @@ GitHub Release 与 tag。独立的 `Publish to GitHub Packages` 工作流用于�
 | `MAVEN_CENTRAL_PASSWORD` | Central Portal 用户令牌密码 |
 | `SIGNING_KEY` | Gradle signing 使用的 ASCII-armored PGP 私钥 |
 | `SIGNING_PASSWORD` | PGP 私钥口令 |
+| `FEISHU_WEBHOOK_URL` | 发布成功后发送飞书群通知的自定义机器人 Webhook |
 
 首次发布前需要在 Central Portal 验证 `cn.tolim` 命名空间。
 

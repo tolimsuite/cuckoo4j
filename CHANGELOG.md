@@ -4,6 +4,8 @@ All notable changes to cuckoo4j are documented here.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Added
 
 - AgentScope bridge (`cuckoo4j-agentscope`) with native `@Tool` methods for planning, assessment,
@@ -59,6 +61,9 @@ All notable changes to cuckoo4j are documented here.
 - Release and GitHub Packages workflows install FFmpeg before verification. Release notes are
   extracted from only the matching changelog section, Maven Central authentication failures fail
   fast, and the GitHub Release is created only after package publication succeeds.
+- The release workflow now sends a Feishu card containing the Chinese changelog summary, Maven
+  Central BOM link and GitHub Release link after creating the release. Configure the custom bot
+  with `FEISHU_WEBHOOK_URL`.
 
 ### Security
 

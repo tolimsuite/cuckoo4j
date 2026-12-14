@@ -20,7 +20,7 @@
   <img alt="LangChain4j 1.23" src="https://img.shields.io/badge/LangChain4j-1.23-6A5ACD.svg">
   <img alt="AgentScope 2.0.5" src="https://img.shields.io/badge/AgentScope-2.0.5-4B8BBE.svg">
   <img alt="Spring Boot 4.2" src="https://img.shields.io/badge/Spring_Boot-4.2-6DB33F.svg">
-  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-success.svg">
+  <img alt="Version 0.1.1" src="https://img.shields.io/badge/version-0.1.1-success.svg">
 </p>
 
 <p align="center">
@@ -124,7 +124,7 @@ Starter 聚合 `contract`、`core`、`foundation`、三个媒体模块与 LangCh
 
 ```groovy
 dependencies {
-    implementation platform('cn.tolim:cuckoo4j-bom:0.1.0')
+    implementation platform('cn.tolim:cuckoo4j-bom:0.1.1')
     implementation 'cn.tolim:cuckoo4j-core'
     implementation 'cn.tolim:cuckoo4j-foundation'
     implementation 'cn.tolim:cuckoo4j-provider'

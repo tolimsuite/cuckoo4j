@@ -81,7 +81,7 @@ include a regression test.
 The release version lives in `settings.gradle`:
 
 ```groovy
-gradle.ext.cuckoo4jVersion = '0.1.0'
+gradle.ext.cuckoo4jVersion = '0.1.1'
 ```
 
 To release, update that value, update `CHANGELOG.md` / `CHANGELOG.zh.md`, and merge to `main`.
@@ -90,8 +90,9 @@ sources, Javadoc, the `Automatic-Module-Name` manifest metadata, and the `cuckoo
 
 The `Release` GitHub workflow detects a version change in `settings.gradle`, builds and tests,
 signs all publications, uploads the complete Maven repository bundle to Maven Central, waits for
-Central validation, then creates the `v<version>` GitHub release and tag. The separate
-`Publish to GitHub Packages` workflow publishes the current version on demand.
+Central validation, creates the `v<version>` GitHub release and tag, then sends the Chinese
+changelog summary as a Feishu card. The separate `Publish to GitHub Packages` workflow publishes
+the current version on demand.
 
 Required repository secrets:
 
@@ -101,6 +102,7 @@ Required repository secrets:
 | `MAVEN_CENTRAL_PASSWORD` | Central Portal user-token password |
 | `SIGNING_KEY` | ASCII-armored PGP private key used by the Gradle signing plugin |
 | `SIGNING_PASSWORD` | PGP key passphrase |
+| `FEISHU_WEBHOOK_URL` | Custom-bot webhook for the post-release Feishu group notification |
 
 The `cn.tolim` namespace must be verified in the Central Portal before the first publication.
 

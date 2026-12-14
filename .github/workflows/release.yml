@@ -218,3 +218,69 @@ jobs:
           gh release create "v$VERSION" \
             --title "v$VERSION" \
             --notes-file "$NOTES_FILE"
+
+      - name: Notify Feishu
+        if: steps.version.outputs.release == 'true'
+        shell: bash
+        env:
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FEISHU_WEBHOOK_URL:-}" ]; then
+            echo "::warning::FEISHU_WEBHOOK_URL is not configured; skipping Feishu notification."
+            exit 0
+          fi
+
+          VERSION="${{ steps.version.outputs.version }}"
+          NOTES_FILE="${RUNNER_TEMP}/feishu-release-notes.md"
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" {found=1; next}
+            found && /^## \[/ {exit}
+            found {print}
+          ' CHANGELOG.zh.md \
+          | awk '
+            BEGIN { n = 0 }
+            /^[[:space:]]*$/ { if (buf != "") { out[++n] = buf; buf = "" } out[++n] = ""; next }
+            /^- / || /^#/ || /^\*\*/ { if (buf != "") out[++n] = buf; buf = $0; next }
+            { line = $0; sub(/^[[:space:]]+/, "", line); if (buf != "") buf = buf " " line; else buf = line }
+            END {
+              if (buf != "") out[++n] = buf
+              start = 1
+              while (start <= n && out[start] == "") start++
+              while (n >= start && out[n] == "") n--
+              for (i = start; i <= n; i++) print out[i]
+            }
+          ' > "$NOTES_FILE"
+          if ! grep -q '[^[:space:]]' "$NOTES_FILE"; then
+            printf '本次发布暂无变更记录。\n' > "$NOTES_FILE"
+          fi
+
+          artifact="cn.tolim:cuckoo4j-bom:$VERSION"
+          maven_url="https://central.sonatype.com/artifact/cn.tolim/cuckoo4j-bom/$VERSION"
+          release_url="https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+          meta="$(printf '**BOM**：[%s](%s)\n\n**Release**：[v%s](%s)' \
+            "$artifact" "$maven_url" "$VERSION" "$release_url")"
+          payload="$(jq -n \
+            --arg title "cuckoo4j v$VERSION 已发布" \
+            --arg meta "$meta" \
+            --rawfile notes "$NOTES_FILE" \
+            '{
+              msg_type: "interactive",
+              card: {
+                schema: "2.0",
+                config: {update_multi: true},
+                header: {title: {tag: "plain_text", content: $title}, template: "green"},
+                body: {
+                  elements: [
+                    {tag: "markdown", content: $meta},
+                    {tag: "hr"},
+                    {tag: "markdown", content: $notes}
+                  ]
+                }
+              }
+            }')"
+          curl --silent --show-error --fail-with-body \
+            --retry 3 --retry-delay 2 \
+            --header 'Content-Type: application/json' \
+            --data "$payload" \
+            "$FEISHU_WEBHOOK_URL"
