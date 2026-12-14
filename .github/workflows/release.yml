@@ -80,6 +80,10 @@ jobs:
         if: steps.version.outputs.release == 'true'
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Install FFmpeg
+        if: steps.version.outputs.release == 'true'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Build, test and stage
         if: steps.version.outputs.release == 'true'
         shell: bash
@@ -139,12 +143,33 @@ jobs:
           set -euo pipefail
           DEPLOYMENT_ID="${{ steps.central.outputs.deployment_id }}"
           AUTH=$(printf '%s:%s' "${MAVEN_CENTRAL_USERNAME}" "${MAVEN_CENTRAL_PASSWORD}" | base64 | tr -d '\n')
+          STATUS_RESPONSE="${RUNNER_TEMP}/central-status.json"
           for ATTEMPT in $(seq 1 60); do
-            STATUS=$(curl --silent --show-error --fail \
+            CURL_EXIT=0
+            HTTP_CODE=$(curl --silent --show-error \
+              --output "$STATUS_RESPONSE" \
+              --write-out '%{http_code}' \
               --request POST \
               --header "Authorization: Bearer ${AUTH}" \
-              "https://central.sonatype.com/api/v1/publisher/status?id=${DEPLOYMENT_ID}" \
-              | jq -r '.deploymentState // empty' || true)
+              "https://central.sonatype.com/api/v1/publisher/status?id=${DEPLOYMENT_ID}") \
+              || CURL_EXIT=$?
+            if [ "$CURL_EXIT" -ne 0 ]; then
+              echo "::warning::Maven Central status poll failed (curl exit ${CURL_EXIT}, HTTP ${HTTP_CODE:-unknown}); retrying."
+              sleep 20
+              continue
+            fi
+            if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
+              echo "::error::Maven Central authentication/authorization failed while polling status (HTTP ${HTTP_CODE})"
+              cat "$STATUS_RESPONSE"
+              exit 1
+            fi
+            if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+              echo "::warning::Maven Central status request returned HTTP ${HTTP_CODE}; retrying."
+              cat "$STATUS_RESPONSE"
+              sleep 20
+              continue
+            fi
+            STATUS=$(jq -r '.deploymentState // empty' "$STATUS_RESPONSE")
             echo "Central state (attempt ${ATTEMPT}): ${STATUS}"
             case "$STATUS" in
               PUBLISHED) exit 0 ;;
@@ -155,18 +180,6 @@ jobs:
           echo "::error::Timed out waiting for Maven Central publication"
           exit 1
 
-      - name: Create GitHub release
-        if: steps.version.outputs.release == 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          VERSION="${{ steps.version.outputs.version }}"
-          gh release create "v$VERSION" \
-            --title "v$VERSION" \
-            --notes-file CHANGELOG.md
-
       - name: Publish to GitHub Packages
         if: steps.version.outputs.release == 'true'
         shell: bash
@@ -175,3 +188,33 @@ jobs:
         run: >
           ./gradlew publishAllPublicationsToGithubRepository
           --no-daemon --no-parallel --stacktrace
+
+      - name: Create GitHub release
+        if: steps.version.outputs.release == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          if ! awk -v heading="## [$VERSION]" '
+            $0 == heading || index($0, heading " ") == 1 {
+              found = 1
+              capture = 1
+              next
+            }
+            capture && /^## \[/ { exit }
+            capture { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > "$NOTES_FILE"; then
+            echo "::error::No CHANGELOG.md section found for version $VERSION"
+            exit 1
+          fi
+          if ! grep -q '[^[:space:]]' "$NOTES_FILE"; then
+            echo "::error::CHANGELOG.md section for version $VERSION is empty"
+            exit 1
+          fi
+          gh release create "v$VERSION" \
+            --title "v$VERSION" \
+            --notes-file "$NOTES_FILE"

@@ -44,11 +44,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Publish to GitHub Packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
-          ./gradlew publishAllPublicationsToGithubRepository
+          ./gradlew clean build publishAllPublicationsToGithubRepository
           --no-daemon --no-parallel --stacktrace
 
       - name: Verify published packages
@@ -60,7 +63,8 @@ jobs:
           set -euo pipefail
           ARTIFACTS="cuckoo4j-contract cuckoo4j-core cuckoo4j-foundation
             cuckoo4j-provider cuckoo4j-media-video cuckoo4j-media-audio cuckoo4j-media-image
-            cuckoo4j-langchain4j cuckoo4j-spring-boot-starter"
+            cuckoo4j-ai-tools cuckoo4j-langchain4j cuckoo4j-agentscope
+            cuckoo4j-spring-boot-starter cuckoo4j-bom"
           for ARTIFACT in $ARTIFACTS; do
             URL="https://maven.pkg.github.com/tolimsuite/cuckoo4j/cn/tolim/${ARTIFACT}/${VERSION}/${ARTIFACT}-${VERSION}.pom"
             curl --location --silent --show-error --fail \
