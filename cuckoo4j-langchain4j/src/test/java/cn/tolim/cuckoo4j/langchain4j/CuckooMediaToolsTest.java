@@ -1,13 +1,19 @@
 package cn.tolim.cuckoo4j.langchain4j;
 
+import cn.tolim.cuckoo4j.ai.ReferenceAccessPolicy;
 import cn.tolim.cuckoo4j.core.planning.DefaultPlanningEngine;
 import cn.tolim.cuckoo4j.core.registry.DefaultProviderRegistry;
+import dev.langchain4j.agent.tool.ToolSpecification;
+import dev.langchain4j.agent.tool.ToolSpecifications;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,13 +42,16 @@ class CuckooMediaToolsTest {
 
         assertTrue(json.contains("\"provider\":\"fake\""), json);
         assertTrue(json.contains("\"model\":\"video-15\""), json);
+        assertTrue(json.contains("\"planId\":\""), json);
         assertTrue(json.contains("\"targetDurationSeconds\":30.0"), json);
         assertTrue(json.contains("\"generatedDurationSeconds\":15.0"), json);
         assertTrue(json.contains("\"stretchFactor\":2.0"), json);
         assertTrue(json.contains("\"cost\":{"), json);
         assertTrue(json.contains("\"actual\":"), json);
         assertTrue(json.contains("DURATION_STRETCHED"), json);
-        assertTrue(json.contains("\"segments\":["), json);
+        assertTrue(json.contains("\"segmentCount\":1"), json);
+        assertFalse(json.contains("\"segments\":["), json);
+        assertFalse(json.contains("A calm mountain lake at sunrise"), json);
         assertTrue(json.contains("\"constraintState\":\"ADJUSTABLE\""), json);
         assertFalse(json.contains("apiKey"), json);
         assertFalse(json.contains("api_key"), json);
@@ -61,13 +70,15 @@ class CuckooMediaToolsTest {
     }
 
     @Test
-    void generateVideoExecutesPlanAndListsArtifactUri() {
+    void generateVideoExecutesPlanAndHidesAbsolutePathsByDefault() {
         String json = tools.generateVideo("A calm mountain lake", 30, "16:9", "720p");
 
         assertEquals(1, pipeline.executions().size());
         Path artifact = temp.resolve("artifacts").resolve("artifact-1.mp4");
-        assertTrue(json.contains(artifact.toUri().toString()), json);
-        assertTrue(json.contains("\"path\":\"" + artifact + "\""), json);
+        assertTrue(json.contains("\"fileName\":\"artifact-1.mp4\""), json);
+        assertTrue(json.contains("\"location\":\"file:artifact-1.mp4\""), json);
+        assertFalse(json.contains(artifact.toUri().toString()), json);
+        assertFalse(json.contains("\"path\":\"" + artifact + "\""), json);
         assertTrue(json.contains("\"providerTaskIds\":[\"fake-task-1\"]"), json);
         assertTrue(json.contains("\"cost\":{"), json);
         assertTrue(json.contains("\"mimeType\":\"video/mp4\""), json);
@@ -126,7 +137,7 @@ class CuckooMediaToolsTest {
 
     @Test
     void planVideoWithOptionsHonorsBudgetCompressionCuesAndReferences() {
-        Path frame = TestSupport.write(temp.resolve("refs"), "frame.png", "frame");
+        String frame = "https://example.test/frame.png";
         String prompt = "A calm mountain lake at sunrise, with golden light over the water, "
                 + "distant snowy peaks, mirror reflections, drifting mist and a slow cinematic camera.";
         String options = """
@@ -137,9 +148,10 @@ class CuckooMediaToolsTest {
                   "mustKeepPhrases": ["mountain lake"],
                   "references": [{"uri": "%s", "role": "FIRST_FRAME", "mimeType": "image/png"}],
                   "preferredProvider": "fake",
-                  "preferredModel": "video-15"
+                  "preferredModel": "video-15",
+                  "detail": "detail"
                 }
-                """.formatted(frame.toUri());
+                """.formatted(frame);
 
         String json = tools.planVideoWithOptions(prompt, 30, "16:9", "720p", options);
 
@@ -148,8 +160,24 @@ class CuckooMediaToolsTest {
         assertTrue(json.contains("\"truncated\":true"), json);
         assertTrue(json.contains("\"injectedCues\":[\"slow pan across the lake\"]"), json);
         assertTrue(json.contains("\"role\":\"FIRST_FRAME\""), json);
-        assertTrue(json.contains(frame.toUri().toString()), json);
+        assertTrue(json.contains(frame), json);
         assertTrue(pipeline.executions().isEmpty());
+    }
+
+    @Test
+    void localReferencesRequireExplicitAccessPolicy() {
+        String options = "{\"references\":[{\"uri\":\"file:///tmp/private.png\"}]}";
+
+        String denied = tools.planImageWithOptions("A poster", 1, "1:1", options);
+
+        assertTrue(denied.contains("\"code\":\"INVALID_ARGUMENT\""), denied);
+        assertTrue(denied.contains("http or https"), denied);
+
+        CuckooMediaTools trusted = new CuckooMediaTools(
+                planner, pipeline, CostApprovalPolicy.allowAll(),
+                ReferenceAccessPolicy.allowAll());
+        String allowed = trusted.planImageWithOptions("A poster", 1, "1:1", options);
+        assertFalse(allowed.contains("\"error\":true"), allowed);
     }
 
     @Test
@@ -206,6 +234,33 @@ class CuckooMediaToolsTest {
         assertTrue(json.contains("\"metric\":\"COSINE\""), json);
         assertTrue(json.contains("\"textCount\":3"), json);
         assertTrue(json.contains("\"batchSizes\":[2,1]"), json);
+    }
+
+    @Test
+    void planVectorKeepsStructuredTextsSeparate() {
+        String json = tools.planVector(List.of("Hello, world", "second text"), 128, "cosine", "{}");
+
+        assertFalse(json.contains("\"error\":true"), json);
+        assertTrue(json.contains("\"textCount\":2"), json);
+        assertTrue(json.contains("\"batchSizes\":[2]"), json);
+    }
+
+    @Test
+    void marksOptionalLangChain4jParametersAsOptional() throws NoSuchMethodException {
+        Method method = CuckooMediaTools.class.getMethod(
+                "planVideo", String.class, int.class, String.class, String.class);
+
+        ToolSpecification specification = ToolSpecifications.toolSpecificationFrom(method);
+
+        assertEquals(List.of("prompt", "targetSeconds"),
+                specification.parameters().required());
+
+        Method withOptions = CuckooMediaTools.class.getMethod(
+                "planVideoWithOptions", String.class, int.class, String.class, String.class,
+                String.class);
+        String schema = ToolSpecifications.toolSpecificationFrom(withOptions)
+                .parameters().toString();
+        assertTrue(schema.contains("maxCost"), schema);
     }
 
     @Test
@@ -298,5 +353,51 @@ class CuckooMediaToolsTest {
         assertFalse(image.contains("\"error\":true"), image);
         assertTrue(image.contains("\"mimeType\":\"image/png\""), image);
         assertEquals(3, pipeline.executions().size());
+    }
+
+    @Test
+    void executePlanUsesStoredPlanAndRequestKey() {
+        String planJson = tools.planImage("A silver city poster", 1, "1:1");
+        String planId = planId(planJson);
+
+        String first = tools.executePlan(planId, "order-77");
+        String replay = tools.executePlan(planId, "order-77");
+
+        assertEquals(first, replay);
+        assertEquals(1, pipeline.executions().size());
+        assertEquals(planId, pipeline.executions().getFirst().planId());
+
+        String missing = tools.executePlan(planId);
+        assertTrue(missing.contains("\"code\":\"PLAN_NOT_FOUND\""), missing);
+    }
+
+    @Test
+    void detailOptionRestoresAbsoluteArtifactPath() {
+        String json = tools.generateImageWithOptions(
+                "A silver city poster", 1, "1:1", "{\"detail\":\"detail\"}");
+        Path artifact = temp.resolve("artifacts").resolve("artifact-1.png");
+
+        assertTrue(json.contains("\"path\":\"" + artifact + "\""), json);
+        assertTrue(json.contains(artifact.toUri().toString()), json);
+    }
+
+    @Test
+    void requestKeyIsOptionalInTheToolSchema() throws NoSuchMethodException {
+        Method method = CuckooMediaTools.class.getMethod(
+                "generateVideo", String.class, int.class, String.class, String.class,
+                String.class);
+
+        ToolSpecification specification = ToolSpecifications.toolSpecificationFrom(method);
+
+        assertEquals(List.of("prompt", "targetSeconds"),
+                specification.parameters().required());
+        assertTrue(specification.parameters().toString().contains("requestKey"),
+                specification.parameters().toString());
+    }
+
+    private static String planId(String json) {
+        Matcher matcher = Pattern.compile("\"planId\":\"([^\"]+)\"").matcher(json);
+        assertTrue(matcher.find(), json);
+        return matcher.group(1);
     }
 }

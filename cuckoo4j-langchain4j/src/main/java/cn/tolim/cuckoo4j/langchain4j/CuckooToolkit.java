@@ -50,8 +50,14 @@ public final class CuckooToolkit {
         }
         Set<String> availableNames = new LinkedHashSet<>();
         available.keySet().forEach(specification -> availableNames.add(specification.name()));
-        Set<String> requested = new LinkedHashSet<>(allowed);
-        requested.removeIf(name -> name == null || name.isBlank());
+        Set<String> requested = new LinkedHashSet<>();
+        for (String name : allowed) {
+            if (name == null || name.isBlank()) {
+                throw new IllegalArgumentException(
+                        "Allowed tool names must not contain null or blank entries");
+            }
+            requested.add(name.trim());
+        }
         Set<String> unknown = new LinkedHashSet<>(requested);
         unknown.removeAll(availableNames);
         if (!unknown.isEmpty()) {

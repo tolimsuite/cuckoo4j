@@ -47,7 +47,8 @@ class CuckooToolOptionsTest {
                   "preferredProvider": "provider-a",
                   "preferredModel": "model-b",
                   "fitMode": "contain",
-                  "preference": "exactFirst"
+                  "preference": "exactFirst",
+                  "detail": "detail"
                 }
                 """;
 
@@ -88,6 +89,7 @@ class CuckooToolOptionsTest {
         assertEquals(FitMode.CONTAIN, options.fitMode().orElseThrow());
         assertEquals(cn.tolim.cuckoo4j.contract.plan.PlanningPreference.EXACT_FIRST,
                 options.preference().orElseThrow());
+        assertEquals(cn.tolim.cuckoo4j.ai.ToolOutputDetail.DETAIL, options.detail());
 
         RequestContext applied = options.applyTo(RequestContext.of("original"));
         assertEquals("EXACT_FIRST",
@@ -122,6 +124,7 @@ class CuckooToolOptionsTest {
             assertTrue(options.preferredModel().isEmpty());
             assertTrue(options.fitMode().isEmpty());
             assertTrue(options.preference().isEmpty());
+            assertEquals(cn.tolim.cuckoo4j.ai.ToolOutputDetail.SUMMARY, options.detail());
         }
     }
 
@@ -150,6 +153,7 @@ class CuckooToolOptionsTest {
         assertUnknown("{\"budget\": {\"maxCost\": 1, \"currency\": \"USD\", \"bogus\": 1}}",
                 "Unknown field 'bogus' in budget");
         assertUnknown("{\"preference\": \"turbo\"}", "unknown value 'turbo'");
+        assertUnknown("{\"detail\": \"verbose\"}", "detail must be 'summary' or 'detail'");
     }
 
     @Test

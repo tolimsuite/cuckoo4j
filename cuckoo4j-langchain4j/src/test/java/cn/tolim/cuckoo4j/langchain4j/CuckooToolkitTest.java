@@ -43,6 +43,14 @@ class CuckooToolkitTest {
         assertTrue(exception.getMessage().contains("doesNotExist"));
     }
 
+    @Test
+    void blankToolNameIsRejected() {
+        SampleTools tools = new SampleTools();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> CuckooToolkit.filter(tools, Set.of(" ")));
+    }
+
     static class SampleTools {
 
         @Tool("Plan a generic operation")

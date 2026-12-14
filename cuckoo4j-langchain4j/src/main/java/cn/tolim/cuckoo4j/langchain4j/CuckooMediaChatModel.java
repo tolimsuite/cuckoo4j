@@ -82,9 +82,11 @@ public final class CuckooMediaChatModel implements ChatModel {
         String payload;
         if (execute) {
             PipelineResult result = pipeline.execute(plan);
-            payload = CuckooJson.toJson(result);
+            payload = CuckooJson.toJson(
+                    result, cn.tolim.cuckoo4j.ai.ToolOutputDetail.DETAIL);
         } else {
-            payload = CuckooJson.toJson(plan);
+            payload = CuckooJson.toJson(
+                    plan, cn.tolim.cuckoo4j.ai.ToolOutputDetail.DETAIL);
         }
         return ChatResponse.builder()
                 .aiMessage(AiMessage.from(payload))
