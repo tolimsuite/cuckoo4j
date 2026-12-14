@@ -34,6 +34,8 @@ import static cn.tolim.cuckoo4j.provider.ProviderTestSupport.json;
 import static cn.tolim.cuckoo4j.provider.ProviderTestSupport.models;
 import static cn.tolim.cuckoo4j.provider.ProviderTestSupport.streaming;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -265,6 +267,43 @@ class ProviderAsyncTest {
         AudioGenerationResult result = future.get(5, java.util.concurrent.TimeUnit.SECONDS);
         assertEquals("async-audio-future", Files.readString(
                 result.audio().localPath(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void defaultAsyncExecutionUsesSharedDaemonVirtualThreads(@TempDir Path directory)
+            throws Exception {
+        AtomicReference<Thread> worker = new AtomicReference<>();
+        String encoded = Base64.getEncoder().encodeToString(
+                "virtual-image".getBytes(StandardCharsets.UTF_8));
+        server.createContext("/v1/images/generations", exchange -> {
+            ProviderTestSupport.readBody(exchange);
+            json(exchange, 200, "{\"data\":[{\"b64_json\":\"" + encoded + "\"}]}");
+        });
+        OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                OpenAiCompatibleConfig.builder()
+                        .secretProvider(name -> {
+                            worker.compareAndSet(null, Thread.currentThread());
+                            return ProviderTestSupport.API_KEY;
+                        })
+                        .secretName("gateway-key")
+                        .providerId(ProviderTestSupport.PROVIDER_ID)
+                        .displayName(ProviderTestSupport.DISPLAY_NAME)
+                        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1")
+                        .outputDirectory(directory)
+                        .models(models(ProviderTestSupport.PROVIDER_ID))
+                        .build());
+
+        ImageGenerationResult result = provider.generateAsync(new ImageGenerationRequest(
+                "image-test", "virtual fox", "", ImageFormat.square1024(1), List.of(), Map.of()))
+                .get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertEquals(1, result.images().size());
+        Thread executorThread = worker.get();
+        assertNotNull(executorThread);
+        assertTrue(executorThread.isVirtual());
+        assertTrue(executorThread.isDaemon());
+        assertTrue(executorThread.getName().startsWith("cuckoo4j-async-"));
+        assertNotSame(Thread.currentThread(), executorThread);
     }
 
     @Test

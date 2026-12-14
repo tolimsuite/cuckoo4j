@@ -41,6 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +53,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -163,6 +165,7 @@ class OpenAiCompatibleProviderTest {
 
         OpenAiCompatibleProvider provider = provider(outputDirectory);
         provider.submit(request());
+        assertEquals(1, rememberedVideoSubmissions(provider));
 
         ProviderException exception = assertThrows(ProviderException.class,
                 () -> provider.fetch("video_bad"));
@@ -170,6 +173,40 @@ class OpenAiCompatibleProviderTest {
         assertEquals("content_policy_violation", exception.failure().code());
         assertTrue(exception.failure().message().contains("moderation"));
         assertFalse(exception.getMessage().contains(API_KEY));
+        assertEquals(0, rememberedVideoSubmissions(provider));
+    }
+
+    @Test
+    void synchronousVideoPollingForgetsMetadataOnlyAtTheTerminalState(
+            @TempDir Path outputDirectory) throws IOException {
+        AtomicInteger polls = new AtomicInteger();
+        server.createContext("/v1/videos", exchange -> json(exchange, 200, """
+                {"id":"video_cleanup","status":"queued","model":"video-test"}
+                """));
+        server.createContext("/v1/videos/video_cleanup", exchange -> {
+            if (polls.incrementAndGet() == 1) {
+                json(exchange, 200, "{\"status\":\"in_progress\"}");
+                return;
+            }
+            json(exchange, 200, "{\"status\":\"completed\"}");
+        });
+        server.createContext("/v1/videos/video_cleanup/content", exchange ->
+                streaming(exchange, 200, "video/mp4",
+                        "cleanup-video".getBytes(StandardCharsets.UTF_8)));
+
+        OpenAiCompatibleProvider provider = provider(outputDirectory);
+        provider.submit(request());
+        assertEquals(1, rememberedVideoSubmissions(provider));
+
+        GenerationTask completed = provider.await("video_cleanup", Duration.ofSeconds(2),
+                Duration.ofMillis(10));
+
+        assertEquals(GenerationTask.Status.SUCCEEDED, completed.status());
+        assertEquals(Duration.ofSeconds(8), completed.usage().generatedDuration());
+        assertEquals(Resolution.HD_720,
+                completed.artifacts().get(0).resolution().orElseThrow());
+        assertEquals(2, polls.get());
+        assertEquals(0, rememberedVideoSubmissions(provider));
     }
 
     @Test
@@ -535,6 +572,16 @@ class OpenAiCompatibleProviderTest {
                 Duration.ofSeconds(8),
                 VideoFormat.mp4(AspectRatio.WIDESCREEN_16_9, Resolution.HD_720, 24, false),
                 List.of(), Map.of());
+    }
+
+    private static int rememberedVideoSubmissions(OpenAiCompatibleProvider provider) {
+        try {
+            Field field = OpenAiCompatibleProvider.class.getDeclaredField("videoSubmissions");
+            field.setAccessible(true);
+            return ((Map<?, ?>) field.get(provider)).size();
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError(exception);
+        }
     }
 
     private static List<ModelCapabilities> models(String providerId) {

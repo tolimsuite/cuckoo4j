@@ -45,7 +45,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.Executors;
 
 /**
  * Generic OpenAI-compatible protocol adapter covering video, image, speech and embedding
@@ -82,13 +82,17 @@ import java.util.concurrent.ForkJoinPool;
  * adapter has no vendor-specific implicit field name. Asynchronous image and speech generation is
  * exposed through {@link #generateAsync(ImageGenerationRequest)} and
  * {@link #generateAsync(AudioGenerationRequest)}, which run on the configured
- * {@link OpenAiCompatibleConfig#asyncExecutor() async executor}.</p>
+ * {@link OpenAiCompatibleConfig#asyncExecutor() async executor}, or on a shared daemon
+ * virtual-thread executor when none is configured.</p>
  */
 public final class OpenAiCompatibleProvider
         implements VideoProvider, ImageProvider, AudioProvider, EmbeddingProvider {
 
     private static final String OPTION_REFERENCE_URLS_FIELD = "cuckoo4j.referenceUrlsField";
     private static final String CONTROL_OPTION_PREFIX = "cuckoo4j.";
+    private static final Executor DEFAULT_ASYNC_EXECUTOR =
+            Executors.newThreadPerTaskExecutor(
+                    Thread.ofVirtual().name("cuckoo4j-async-", 0).factory());
 
     private final OpenAiCompatibleConfig config;
     private final JsonHttpClient client;
@@ -108,7 +112,7 @@ public final class OpenAiCompatibleProvider
         this.client = createClient(config);
         this.capabilities = config.models();
         this.asyncExecutor = config.asyncExecutor() == null
-                ? ForkJoinPool.commonPool()
+                ? DEFAULT_ASYNC_EXECUTOR
                 : config.asyncExecutor();
     }
 
@@ -222,6 +226,9 @@ public final class OpenAiCompatibleProvider
             String modelId = JsonSupport.firstText(response,
                     submission == null ? "" : submission.modelId(), "/model");
             Instant submittedAt = submission == null ? Instant.now() : submission.submittedAt();
+            if (status.terminal()) {
+                forgetVideoSubmission(taskId, submission);
+            }
             if (status == GenerationTask.Status.FAILED
                     || status == GenerationTask.Status.CANCELED
                     || status == GenerationTask.Status.EXPIRED) {
@@ -434,15 +441,19 @@ public final class OpenAiCompatibleProvider
         HttpClient httpClient = config.httpClient();
         Duration effectiveTimeout = timeout == null ? JsonHttpClient.DEFAULT_TIMEOUT : timeout;
         if (httpClient != null) {
-            return new JsonHttpClient(httpClient, effectiveTimeout, config.downloadPolicy());
+            return new JsonHttpClient(httpClient, effectiveTimeout, config.downloadPolicy(),
+                    config.egressPolicy());
         }
         Duration connectTimeout = effectiveTimeout.compareTo(Duration.ofSeconds(20)) < 0
                 ? effectiveTimeout
                 : Duration.ofSeconds(20);
+        HttpClient.Redirect redirects = config.egressPolicy().requiresRedirectValidation()
+                ? HttpClient.Redirect.NEVER
+                : HttpClient.Redirect.NORMAL;
         return new JsonHttpClient(HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(redirects)
                 .connectTimeout(connectTimeout)
-                .build(), effectiveTimeout, config.downloadPolicy());
+                .build(), effectiveTimeout, config.downloadPolicy(), config.egressPolicy());
     }
 
     private ImageGenerationResult generateAsyncImage(ImageGenerationRequest request,
@@ -864,6 +875,12 @@ public final class OpenAiCompatibleProvider
         URI uri = videoContentUri(taskId);
         config.downloadPolicy().check(uri);
         return client.download(uri, target, headers(), config.downloadPolicy());
+    }
+
+    private void forgetVideoSubmission(String taskId, VideoSubmission submission) {
+        if (submission != null) {
+            videoSubmissions.remove(taskId, submission);
+        }
     }
 
     private ProviderException videoFailure(String taskId, String rawStatus, JsonNode response,

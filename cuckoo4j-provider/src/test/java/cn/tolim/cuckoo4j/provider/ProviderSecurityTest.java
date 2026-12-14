@@ -205,6 +205,28 @@ class ProviderSecurityTest {
     }
 
     @Test
+    void publicOnlyEgressRejectsLocalGatewayBeforeContactingIt(@TempDir Path directory)
+            throws IOException {
+        AtomicBoolean apiCalled = new AtomicBoolean();
+        server.createContext("/v1/embeddings", exchange -> {
+            apiCalled.set(true);
+            json(exchange, 200, "{\"data\":[{\"index\":0,\"embedding\":[0.5]}]}");
+        });
+        OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                config(server.getAddress().getPort(), directory,
+                        models(ProviderTestSupport.PROVIDER_ID))
+                        .egressPolicy(NetworkEgressPolicy.publicOnly())
+                        .build());
+
+        ProviderException exception = assertThrows(ProviderException.class,
+                () -> provider.embed(embeddingRequest()));
+
+        assertEquals("egress-rejected", exception.failure().code());
+        assertTrue(exception.failure().message().contains("127.0.0.1"));
+        assertFalse(apiCalled.get());
+    }
+
+    @Test
     void oversizeApiResponseIsRejectedBeforeParsing(@TempDir Path directory) throws IOException {
         server.createContext("/v1/images/generations", exchange -> json(exchange, 200,
                 "{\"data\":[{\"b64_json\":\"" + "x".repeat(100) + "\"}]}"));

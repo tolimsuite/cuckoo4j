@@ -22,6 +22,10 @@ import java.util.Set;
  * {@value #DEFAULT_MAX_BYTES} bytes and the default API response limit is
  * {@value #DEFAULT_MAX_API_RESPONSE_BYTES} bytes.</p>
  *
+ * <p>This policy inspects URI text only and does not resolve DNS. Use an
+ * {@link EgressPolicy}, typically {@link NetworkEgressPolicy#publicOnly()}, to reject host names
+ * that resolve to private or reserved addresses.</p>
+ *
  * <p>Because the same host allowlist applies to API control endpoints, an application that
  * restricts {@link Builder#allowedHosts(Set) allowedHosts} must include the provider gateway host
  * as well as every artifact download host. Rejections surface as

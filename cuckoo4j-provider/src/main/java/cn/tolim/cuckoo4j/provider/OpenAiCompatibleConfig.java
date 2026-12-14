@@ -36,9 +36,12 @@ import java.util.concurrent.Executor;
  * The latter is resolved every time request headers are built, so rotated secrets are picked up
  * without rebuilding the provider. Endpoint layout, asynchronous protocols, an optional
  * {@link AssetUploader} with its protocol field, a negative-prompt field name, the
- * {@link DownloadPolicy}, the HTTP client and the asynchronous executor are all developer
- * configuration; the adapter supplies no vendor-specific endpoints or payload field names beyond
- * the documented generic defaults.</p>
+ * {@link DownloadPolicy}, the {@link EgressPolicy}, the HTTP client and the asynchronous executor
+ * are all developer configuration; the adapter supplies no vendor-specific endpoints or payload
+ * field names beyond the documented generic defaults. Egress defaults to
+ * {@link NetworkEgressPolicy#allowAll()} so local gateways remain usable; a public-only deployment
+ * should opt into {@link NetworkEgressPolicy#publicOnly()} and also enforce network policy at its
+ * proxy or firewall.</p>
  */
 public final class OpenAiCompatibleConfig {
 
@@ -66,6 +69,7 @@ public final class OpenAiCompatibleConfig {
     private final String referenceUrlsField;
     private final String negativePromptField;
     private final DownloadPolicy downloadPolicy;
+    private final EgressPolicy egressPolicy;
     private final HttpClient httpClient;
     private final Executor asyncExecutor;
 
@@ -156,6 +160,15 @@ public final class OpenAiCompatibleConfig {
         this.downloadPolicy = builder.downloadPolicy == null
                 ? DownloadPolicy.defaults()
                 : builder.downloadPolicy;
+        this.egressPolicy = builder.egressPolicy == null
+                ? NetworkEgressPolicy.allowAll()
+                : builder.egressPolicy;
+        if (this.egressPolicy.requiresRedirectValidation() && builder.httpClient != null) {
+            throw new IllegalArgumentException(
+                    "egressPolicy with redirect validation cannot be combined with a "
+                            + "caller-supplied HttpClient; the adapter cannot guarantee that the "
+                            + "supplied client disables automatic redirects");
+        }
         this.httpClient = builder.httpClient;
         this.asyncExecutor = builder.asyncExecutor;
     }
@@ -341,6 +354,13 @@ public final class OpenAiCompatibleConfig {
     }
 
     /**
+     * @return the destination policy applied to every API, download and reference request
+     */
+    public EgressPolicy egressPolicy() {
+        return egressPolicy;
+    }
+
+    /**
      * @return the caller-supplied HTTP client, or {@code null} when the adapter builds its own
      */
     public HttpClient httpClient() {
@@ -349,7 +369,7 @@ public final class OpenAiCompatibleConfig {
 
     /**
      * @return the executor used for asynchronous image and speech calls, or {@code null} when the
-     *         common fork-join pool is used
+     *         shared daemon virtual-thread executor is used
      */
     public Executor asyncExecutor() {
         return asyncExecutor;
@@ -410,6 +430,7 @@ public final class OpenAiCompatibleConfig {
         private String referenceUrlsField;
         private String negativePromptField;
         private DownloadPolicy downloadPolicy;
+        private EgressPolicy egressPolicy;
         private HttpClient httpClient;
         private Executor asyncExecutor;
 
@@ -635,6 +656,23 @@ public final class OpenAiCompatibleConfig {
         }
 
         /**
+         * Sets the destination policy applied to every API, download and reference request. The
+         * default is {@link NetworkEgressPolicy#allowAll()} for compatibility with local
+         * gateways. {@link NetworkEgressPolicy#publicOnly()} resolves every host and rejects
+         * private, loopback, link-local and otherwise reserved addresses. A policy that requires
+         * redirect validation cannot be combined with {@link #httpClient(HttpClient)}, because
+         * the adapter cannot guarantee that a caller-supplied client disables automatic redirects.
+         *
+         * @param value destination policy, or {@code null} for
+         *              {@link NetworkEgressPolicy#allowAll()}
+         * @return this builder
+         */
+        public Builder egressPolicy(EgressPolicy value) {
+            this.egressPolicy = value;
+            return this;
+        }
+
+        /**
          * Supplies a caller-configured HTTP client, for example to control TLS trust, proxies or
          * redirect behaviour. The adapter never rebuilds or replaces the supplied client.
          *
@@ -648,9 +686,9 @@ public final class OpenAiCompatibleConfig {
 
         /**
          * Sets the executor used to run asynchronous image and speech calls. When omitted the
-         * common fork-join pool is used.
+         * provider uses a shared daemon virtual-thread executor.
          *
-         * @param value executor, or {@code null} for the common fork-join pool
+         * @param value executor, or {@code null} for the shared daemon virtual-thread executor
          * @return this builder
          */
         public Builder asyncExecutor(Executor value) {

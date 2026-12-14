@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -17,8 +18,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Small JDK HttpClient wrapper shared by provider adapters.
@@ -29,6 +34,13 @@ import java.util.Objects;
  * streaming and bounded by the download size limit; the response body is written to a temporary
  * sibling file and moved into place atomically, so a failed or oversized download never leaves a
  * partial artifact behind.</p>
+ *
+ * <p>An optional {@link EgressPolicy} can reject destinations before a request is sent. When the
+ * policy requests redirect validation, this client disables reliance on automatic redirects,
+ * validates every hop and strips {@code Authorization}, {@code Cookie} and
+ * {@code Proxy-Authorization} headers on cross-origin redirects. The supplied
+ * {@link HttpClient} must then be configured with {@link HttpClient.Redirect#NEVER}; the provider
+ * configuration enforces that relationship for its own client construction.</p>
  */
 public final class JsonHttpClient {
 
@@ -36,10 +48,17 @@ public final class JsonHttpClient {
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(180);
 
     private static final int ERROR_BODY_LIMIT = 8192;
+    private static final int MAX_REDIRECTS = 5;
+    private static final Set<String> RESTRICTED_HEADERS = Set.of(
+            "connection", "content-length", "expect", "host", "upgrade");
+    private static final Set<String> CREDENTIAL_HEADERS = Set.of(
+            "authorization", "cookie", "proxy-authorization");
+    private static final Set<String> ENTITY_HEADERS = Set.of("content-type");
 
     private final HttpClient httpClient;
     private final Duration timeout;
     private final DownloadPolicy apiPolicy;
+    private final EgressPolicy egressPolicy;
 
     /**
      * Creates a client with redirect following, a twenty-second connect timeout and the
@@ -75,9 +94,24 @@ public final class JsonHttpClient {
      * @param apiPolicy  policy applied to API request URIs and JSON response sizes
      */
     public JsonHttpClient(HttpClient httpClient, Duration timeout, DownloadPolicy apiPolicy) {
+        this(httpClient, timeout, apiPolicy, NetworkEgressPolicy.allowAll());
+    }
+
+    /**
+     * @param httpClient   caller-configured HTTP client
+     * @param timeout      per-request timeout
+     * @param apiPolicy    policy applied to API request URIs and JSON response sizes
+     * @param egressPolicy destination policy checked before every request and redirect hop
+     */
+    public JsonHttpClient(
+            HttpClient httpClient,
+            Duration timeout,
+            DownloadPolicy apiPolicy,
+            EgressPolicy egressPolicy) {
         this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.apiPolicy = Objects.requireNonNull(apiPolicy, "apiPolicy");
+        this.egressPolicy = Objects.requireNonNull(egressPolicy, "egressPolicy");
     }
 
     /**
@@ -182,7 +216,7 @@ public final class JsonHttpClient {
                 Files.createDirectories(parent);
             }
             temp = Files.createTempFile(parent, "download-", ".part");
-            HttpResponse<InputStream> response = sendStreaming(uri, headers);
+            HttpResponse<InputStream> response = sendStreaming(uri, headers, policy);
             try (InputStream body = response.body()) {
                 checkRedirectTarget(response, policy);
                 if (!successful(response.statusCode())) {
@@ -226,7 +260,7 @@ public final class JsonHttpClient {
         Objects.requireNonNull(policy, "policy");
         policy.check(uri);
         try {
-            HttpResponse<InputStream> response = sendStreaming(uri, headers);
+            HttpResponse<InputStream> response = sendStreaming(uri, headers, policy);
             try (InputStream input = response.body()) {
                 checkRedirectTarget(response, policy);
                 if (!successful(response.statusCode())) {
@@ -260,17 +294,19 @@ public final class JsonHttpClient {
         }
     }
 
-    private HttpResponse<InputStream> sendStreaming(URI uri, Map<String, String> headers)
+    private HttpResponse<InputStream> sendStreaming(
+            URI uri, Map<String, String> headers, DownloadPolicy policy)
             throws IOException, InterruptedException {
         HttpRequest.Builder builder = request(uri).GET();
         applyHeaders(builder, headers);
-        return httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+        return sendFollowing(builder.build(), policy::check);
     }
 
-    private static void checkRedirectTarget(HttpResponse<?> response, DownloadPolicy policy) {
+    private void checkRedirectTarget(HttpResponse<?> response, DownloadPolicy policy) {
         URI effective = response.uri();
         if (effective != null) {
             policy.check(effective);
+            egressPolicy.check(effective);
         }
     }
 
@@ -355,14 +391,112 @@ public final class JsonHttpClient {
         }
     }
 
-    private HttpResult send(HttpRequest request) {
-        apiPolicy.checkEndpoint(request.uri());
-        try {
-            HttpResponse<InputStream> response = httpClient.send(request,
+    private HttpResponse<InputStream> sendFollowing(
+            HttpRequest initial, Consumer<URI> uriValidator)
+            throws IOException, InterruptedException {
+        HttpRequest current = initial;
+        int redirects = 0;
+        while (true) {
+            validateDestination(current.uri(), uriValidator);
+            HttpResponse<InputStream> response = httpClient.send(current,
                     HttpResponse.BodyHandlers.ofInputStream());
+            if (!egressPolicy.requiresRedirectValidation() || !isRedirect(response.statusCode())) {
+                return response;
+            }
+            String location = response.headers().firstValue("Location").orElse("");
+            if (location.isBlank()) {
+                return response;
+            }
+            response.body().close();
+            if (++redirects > MAX_REDIRECTS) {
+                throw invalidRedirect("Too many redirects for " + safeUri(initial.uri()));
+            }
+            URI target;
+            try {
+                target = current.uri().resolve(location.trim());
+            } catch (IllegalArgumentException exception) {
+                throw invalidRedirect("Invalid redirect target from " + safeUri(current.uri()));
+            }
+            validateDestination(target, uriValidator);
+            try {
+                current = redirectRequest(current, target, response.statusCode());
+            } catch (IllegalArgumentException exception) {
+                throw invalidRedirect("Invalid redirect target " + safeUri(target));
+            }
+        }
+    }
+
+    private void validateDestination(URI uri, Consumer<URI> uriValidator) {
+        uriValidator.accept(uri);
+        egressPolicy.check(uri);
+    }
+
+    private HttpRequest redirectRequest(HttpRequest request, URI target, int status) {
+        String method = request.method().toUpperCase(Locale.ROOT);
+        boolean switchToGet = status == 303
+                ? !method.equals("HEAD")
+                : (status == 301 || status == 302)
+                        && !method.equals("GET") && !method.equals("HEAD");
+        HttpRequest.Builder builder = HttpRequest.newBuilder(target).timeout(timeout);
+        if (switchToGet) {
+            builder.GET();
+        } else {
+            builder.method(method, request.bodyPublisher()
+                    .orElseGet(HttpRequest.BodyPublishers::noBody));
+        }
+        copyRedirectHeaders(request.headers(), builder, sameOrigin(request.uri(), target),
+                switchToGet);
+        return builder.build();
+    }
+
+    private static void copyRedirectHeaders(
+            HttpHeaders headers, HttpRequest.Builder builder, boolean sameOrigin, boolean switchToGet) {
+        for (Map.Entry<String, List<String>> entry : headers.map().entrySet()) {
+            String name = entry.getKey();
+            String normalized = name.toLowerCase(Locale.ROOT);
+            if (RESTRICTED_HEADERS.contains(normalized)
+                    || (switchToGet && ENTITY_HEADERS.contains(normalized))
+                    || (!sameOrigin && CREDENTIAL_HEADERS.contains(normalized))) {
+                continue;
+            }
+            for (String value : entry.getValue()) {
+                builder.header(name, value);
+            }
+        }
+    }
+
+    private static boolean sameOrigin(URI first, URI second) {
+        return first.getScheme() != null && second.getScheme() != null
+                && first.getHost() != null && second.getHost() != null
+                && first.getScheme().equalsIgnoreCase(second.getScheme())
+                && first.getHost().equalsIgnoreCase(second.getHost())
+                && effectivePort(first) == effectivePort(second);
+    }
+
+    private static int effectivePort(URI uri) {
+        if (uri.getPort() >= 0) {
+            return uri.getPort();
+        }
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+
+    private static boolean isRedirect(int status) {
+        return status == 301 || status == 302 || status == 303
+                || status == 307 || status == 308;
+    }
+
+    private static ProviderException invalidRedirect(String message) {
+        return new ProviderException(ProviderFailure.of(
+                ProviderFailure.Category.INVALID_REQUEST, "invalid-redirect", message));
+    }
+
+    private HttpResult send(HttpRequest request) {
+        try {
+            HttpResponse<InputStream> response = sendFollowing(request, apiPolicy::checkEndpoint);
             try (InputStream body = response.body()) {
                 if (response.uri() != null) {
                     apiPolicy.checkEndpoint(response.uri());
+                    egressPolicy.check(response.uri());
                 }
                 return new HttpResult(response.statusCode(), response.headers(),
                         readLimited(body, apiPolicy.maxApiResponseBytes(), "response-too-large",

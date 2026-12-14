@@ -90,6 +90,7 @@ class OpenAiCompatibleConfigTest {
         assertNull(config.referenceUrlsField());
         assertNull(config.negativePromptField());
         assertEquals(DownloadPolicy.defaults(), config.downloadPolicy());
+        assertEquals(NetworkEgressPolicy.allowAll(), config.egressPolicy());
         assertNull(config.httpClient());
         assertNull(config.asyncExecutor());
         assertNull(config.secretProvider());
@@ -120,6 +121,8 @@ class OpenAiCompatibleConfigTest {
                 .maxBytes(1024)
                 .maxApiResponseBytes(4096)
                 .build();
+        EgressPolicy egressPolicy = uri -> {
+        };
         java.util.concurrent.Executor executor = Runnable::run;
 
         OpenAiCompatibleConfig config = OpenAiCompatibleConfig.builder()
@@ -136,6 +139,7 @@ class OpenAiCompatibleConfigTest {
                 .referenceUrlsField("reference_images")
                 .negativePromptField("negative_prompt")
                 .downloadPolicy(policy)
+                .egressPolicy(egressPolicy)
                 .httpClient(httpClient)
                 .asyncExecutor(executor)
                 .build();
@@ -151,8 +155,30 @@ class OpenAiCompatibleConfigTest {
         assertEquals("reference_images", config.referenceUrlsField());
         assertEquals("negative_prompt", config.negativePromptField());
         assertEquals(policy, config.downloadPolicy());
+        assertSame(egressPolicy, config.egressPolicy());
         assertSame(httpClient, config.httpClient());
         assertSame(executor, config.asyncExecutor());
+    }
+
+    @Test
+    void redirectValidatingPolicyCannotUseACallerSuppliedHttpClient(
+            @TempDir Path outputDirectory) {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> OpenAiCompatibleConfig.builder()
+                        .apiKey("key")
+                        .baseUrl("https://gateway.example/v1")
+                        .outputDirectory(outputDirectory)
+                        .models(List.of(imageModel(OpenAiCompatibleConfig.DEFAULT_PROVIDER_ID)))
+                        .egressPolicy(NetworkEgressPolicy.publicOnly(
+                                host -> new java.net.InetAddress[] {
+                                        java.net.InetAddress.getByName("93.184.216.34")}))
+                        .httpClient(HttpClient.newBuilder()
+                                .followRedirects(HttpClient.Redirect.NEVER)
+                                .build())
+                        .build());
+
+        assertTrue(exception.getMessage().contains("caller-supplied HttpClient"),
+                exception.getMessage());
     }
 
     @Test
