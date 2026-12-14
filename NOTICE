@@ -7,6 +7,7 @@ This product includes software developed by TOLIM Technologies Pte. Ltd.
 Third-party components:
 
 - Jackson (https://github.com/FasterXML/jackson) — Apache License 2.0
+- AgentScope (https://github.com/agentscope-ai/agentscope-java) — Apache License 2.0
 - LangChain4j (https://github.com/langchain4j/langchain4j) — Apache License 2.0
 - Spring Boot (https://spring.io/projects/spring-boot) — Apache License 2.0
 - JUnit (https://junit.org) — Eclipse Public License 2.0, test scope only
